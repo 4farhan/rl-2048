@@ -1,0 +1,21 @@
+{
+  "name": "dqn-preview",
+  "algo_module": "rl2048.dqn",
+  "total_env_steps": 500000,
+  "reward_scale": 0.01,
+  "hparams": {
+    "hidden": 256,
+    "lr": 0.0003,
+    "gamma": 0.99,
+    "buffer_size": 200000,
+    "batch_size": 64,
+    "target_sync": 1000,
+    "learning_starts": 5000,
+    "train_freq": 1,
+    "eps_start": 1.0,
+    "eps_end": 0.05,
+    "eps_decay_frac": 0.2,
+    "log_every": 5000
+  },
+  "notes": "Daytime preview of vanilla DQN on 2048 (2026-11-18), 1 seed, 500k steps. Not evidence for the research question (1 seed, short budget); a sanity look at whether it learns before N2."
+}
