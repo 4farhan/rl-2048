@@ -97,8 +97,9 @@ answered on N5 at the latest.
 
 ## 8. Who writes what
 
-- **Farhan:** everything in `rl2048/dqn.py` (Q-network, replay buffer, masked ε-greedy, TD target, Huber loss,
-  target sync, training loop), `rl2048/afterstate.py`, and the research-log interpretations.
+- **Farhan:** the replay buffer in `rl2048/dqn.py`, `rl2048/afterstate.py`, and the research-log interpretations.
+- **Farhan + Claude together** (changed 2026-11-18, Farhan's call): the rest of `rl2048/dqn.py` (Q-network,
+  target network, TD loss, masked ε-greedy, training loop), built piece by piece, with Claude explaining each piece.
 - **Claude:** experiment runner and overnight launcher, eval harness with bootstrap CIs, plotting, PPO sanity
   script, tests that check Farhan's DQN through its interface (without implementing it).
 - **Claude, on request, after vanilla DQN works:** Double DQN and n-step returns as flags in `dqn.py`.
