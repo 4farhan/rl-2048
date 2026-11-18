@@ -18,8 +18,9 @@ Part of §1 was pulled forward on Day 1:
   tray, equal-height rounded tiles, eased slides, merge pop, cinematic orbit with drag, soft shadows, move arrows,
   play/pause/speed. Slides come from real tile movements recorded by `replay.py` via `rl2048/tile_moves.py`, which
   `tests/test_tile_moves.py` checks against the game rules.
-- **Deviations from §2:** tile colours use this project's own warm ramp (sand to deep rose) rather than the original
-  game's exact colours. Three.js is loaded at r147 (`three@0.147.0`), the last release with the classic
+- **Deviations from §2:** tile colours are a heat map on a black stage (pale yellow 2 → orange → red → deep red
+  2048, big tiles glow), chosen 2026-11-18 instead of the original game's colours. An optional "height grows with
+  value" toggle (off by default) lets taller tiles mean bigger values. Three.js is loaded at r147 (`three@0.147.0`), the last release with the classic
   OrbitControls script build.
 - **Still open:** MP4 recording. Pages published as artifacts can't save files, so recording needs either a local
   page or the GIF/MP4 renderer. MP4 also needs a working ffmpeg (on 2026-11-18 Homebrew's ffmpeg was broken by an

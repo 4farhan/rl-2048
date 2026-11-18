@@ -1,0 +1,26 @@
+{
+  "config": {
+    "name": "dqn-n2",
+    "algo_module": "rl2048.dqn",
+    "total_env_steps": 6000000,
+    "reward_scale": 0.01,
+    "hparams": {
+      "hidden": 256,
+      "lr": 0.0003,
+      "gamma": 0.99,
+      "buffer_size": 200000,
+      "batch_size": 64,
+      "target_sync": 1000,
+      "learning_starts": 5000,
+      "train_freq": 1,
+      "eps_start": 1.0,
+      "eps_end": 0.05,
+      "eps_decay_frac": 0.2,
+      "log_every": 5000
+    },
+    "notes": "N2 (PLAN.md \u00a76): vanilla DQN, 4 seeds in parallel. Two jobs: validity gate 3 on 4 seeds, and the sustained 4-parallel throughput that sets the step budget for N3/N4 (90% of 2 h at that speed). 6M is a best guess of 2 h capacity: the preview ran ~1,600 steps/s alone; PPO kept ~50-60% of single-run speed with 3-4 in parallel, so ~1,000/s x 7,200 s x 0.9 = ~6.5M. Not set far higher on purpose: epsilon decays over the first 20% of the budget, so an oversized budget would also slow exploration decay. If runs hit the cap, the launcher evaluates the best checkpoint."
+  },
+  "seed": 0,
+  "train_seed": 1000000,
+  "run_name": "dqn-n2-s0"
+}

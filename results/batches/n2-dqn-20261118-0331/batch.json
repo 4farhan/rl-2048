@@ -1,0 +1,16 @@
+{
+  "name": "n2-dqn",
+  "parallel": 4,
+  "timeout_hours": 2.0,
+  "jobs": [
+    {
+      "config": "configs/dqn_n2.json",
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ]
+    }
+  ]
+}

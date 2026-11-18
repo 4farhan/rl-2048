@@ -6,21 +6,15 @@
 <style>
 /* Layout: a stage (3D canvas with a small HUD) above a control strip, with the agent's view of each move beside it. */
 :root {
-  --bg: #f4f1ec; --panel: #fffdf9; --fg: #1d1a17; --muted: #6b645c; --line: #e4ddd2;
-  --accent: #c2462e; --accent-ink: #ffffff; --bar: #f0d9c9; --illegal: #b3aba0;
-  --stage-top: #f7f3ed; --stage-bottom: #e7e0d5;
+  /* One deliberate look for this page: black stage, ember accents. Not theme-switched. */
+  --bg: #0c0a09; --panel: #161210; --fg: #f6efe7; --muted: #a8998a; --line: #2e2621;
+  --accent: #ff6a2b; --accent-ink: #140c07; --bar: #4a2a1c; --illegal: #5d5049;
+  --stage-top: #1c1512; --stage-bottom: #060505;
   --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #15130f; --panel: #1f1c18; --fg: #f1ece4; --muted: #a59d92; --line: #35302a;
-  --accent: #f07a5c; --accent-ink: #1d1a17; --bar: #4a342b; --illegal: #6a6259;
-  --stage-top: #24201b; --stage-bottom: #14120f; color-scheme: dark } }
-:root[data-theme="dark"] {
-  --bg: #15130f; --panel: #1f1c18; --fg: #f1ece4; --muted: #a59d92; --line: #35302a;
-  --accent: #f07a5c; --accent-ink: #1d1a17; --bar: #4a342b; --illegal: #6a6259;
-  --stage-top: #24201b; --stage-bottom: #14120f; color-scheme: dark }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); }
 .wrap { max-width: 1200px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 40px; display: grid; gap: 16px; }
@@ -105,13 +99,14 @@ label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; text-tr
       <div class="toggles">
         <label><input type="checkbox" id="orbit" checked> Cinematic camera</label>
         <label><input type="checkbox" id="arrows" checked> Move arrows</label>
+        <label><input type="checkbox" id="height"> Height grows with value</label>
       </div>
     </aside>
   </div>
 
   <p class="foot">Recorded with <code>scripts/replay.py</code> on validation seeds 100,000–100,002. Every slide and merge is replayed from the tile movements the
     game actually made (<code>rl2048/tile_moves.py</code>, tested against the game rules). DQN values are expected future points; PPO shows policy probabilities;
-    greedy shows the points each move scores now. PPO is N1 seed 1's best checkpoint; the DQN is the 500k-step preview. Tile colours are this project's own warm ramp.</p>
+    greedy shows the points each move scores now. PPO is N1 seed 1's best checkpoint; the DQN is the 500k-step preview. Tile colours are a heat map: the bigger the tile, the hotter (redder) it gets.</p>
 </div>
 
 <script type="application/json" id="replays">__DATA__</script>
@@ -162,17 +157,17 @@ label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; text-tr
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   function applyTheme() {
     const bottom = new THREE.Color(css('--stage-bottom'));
-    scene.fog = new THREE.Fog(bottom, 14, 30);
-    floorMat.color = bottom.clone().multiplyScalar(0.98);
+    scene.fog = new THREE.Fog(bottom, 13, 28);
+    floorMat.color = new THREE.Color(0x0d0a09);
   }
 
-  scene.add(new THREE.HemisphereLight(0xfff6ea, 0x6b5d50, 0.55));
-  const key = new THREE.DirectionalLight(0xfff1e0, 1.25);
+  scene.add(new THREE.HemisphereLight(0xffe7cf, 0x1a1210, 0.5));
+  const key = new THREE.DirectionalLight(0xffe2c4, 1.45);
   key.position.set(-5, 9, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30 }); key.shadow.radius = 6; key.shadow.bias = -0.0005;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xd9e6ff, 0.35); fill.position.set(6, 4, 3); scene.add(fill);
-  const rim = new THREE.DirectionalLight(0xffffff, 0.45); rim.position.set(0, 5, -8); scene.add(rim);
+  const fill = new THREE.DirectionalLight(0xff8a4a, 0.25); fill.position.set(6, 4, 3); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xffc28a, 0.6); rim.position.set(0, 5, -8); scene.add(rim);
 
   const floorMat = new THREE.MeshStandardMaterial({ color: 0xe7e0d5, roughness: 0.95 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), floorMat);
@@ -190,33 +185,41 @@ label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; text-tr
 
   const STEP = 1.06, TRAY_H = 0.32, TILE_H = 0.26;
   const tray = new THREE.Mesh(roundedBox(4 * STEP + 0.42, 4 * STEP + 0.42, TRAY_H, 0.22, 0.05),
-    new THREE.MeshStandardMaterial({ color: 0x5a4434, roughness: 0.55, metalness: 0.05 }));
+    new THREE.MeshStandardMaterial({ color: 0x1d1815, roughness: 0.6, metalness: 0.1 }));
   tray.castShadow = true; tray.receiveShadow = true; scene.add(tray);
-  const wellGeo = roundedBox(0.94, 0.94, 0.03, 0.1, 0.008), wellMat = new THREE.MeshStandardMaterial({ color: 0x7a604c, roughness: 0.8 });
+  const wellGeo = roundedBox(0.94, 0.94, 0.03, 0.1, 0.008), wellMat = new THREE.MeshStandardMaterial({ color: 0x2c241f, roughness: 0.85 });
   const cellPos = (cell) => new THREE.Vector3(((cell % 4) - 1.5) * STEP, TRAY_H, (Math.floor(cell / 4) - 1.5) * STEP);
   for (let c = 0; c < 16; c++) { const w = new THREE.Mesh(wellGeo, wellMat); w.position.copy(cellPos(c)); w.position.y -= 0.02; w.receiveShadow = true; scene.add(w); }
 
-  // Tile colours: this project's own warm ramp, sand -> apricot -> coral -> crimson -> deep rose as values grow.
-  const tileColor = (v) => { const t = Math.min(v, 13) / 13; const c = new THREE.Color();
-    c.setHSL(((40 - t * 62) + 360) % 360 / 360, 0.42 + t * 0.4, 0.84 - t * 0.44); return c; };
+  // Heat-map tile colours: pale yellow (2) -> amber -> orange -> red -> crimson -> deep red (2048). Bigger = hotter.
+  const HEAT = [[1, 52, 0.95, 0.78], [3, 40, 0.95, 0.60], [5, 24, 0.92, 0.52], [7, 8, 0.85, 0.46], [9, -5, 0.80, 0.38], [11, -12, 0.85, 0.30]];
+  const tileColor = (v) => {
+    const x = Math.max(1, Math.min(v, 11));
+    let i = 0; while (i < HEAT.length - 2 && x > HEAT[i + 1][0]) i++;
+    const [v0, h0, s0, l0] = HEAT[i], [v1, h1, s1, l1] = HEAT[i + 1], k = (x - v0) / (v1 - v0);
+    const c = new THREE.Color(); c.setHSL(((h0 + (h1 - h0) * k) + 360) % 360 / 360, s0 + (s1 - s0) * k, l0 + (l1 - l0) * k); return c;
+  };
+  const glow = (v) => Math.pow(Math.max(0, v - 5) / 6, 1.5) * 0.45;   // tiles from 64 up start to glow
   const tileGeo = roundedBox(0.92, 0.92, TILE_H, 0.14, 0.045);
   const matCache = {}, labelCache = {};
-  const tileMat = (v) => matCache[v] || (matCache[v] = new THREE.MeshStandardMaterial({ color: tileColor(v), roughness: 0.38, metalness: 0.02 }));
+  const tileMat = (v) => matCache[v] || (matCache[v] = new THREE.MeshStandardMaterial({ color: tileColor(v), roughness: 0.38, metalness: 0.02,
+    emissive: tileColor(v), emissiveIntensity: glow(v) }));
   function labelMat(v) {
     if (labelCache[v]) return labelCache[v];
     const cv = document.createElement('canvas'); cv.width = cv.height = 256; const ctx = cv.getContext('2d');
-    const text = String(2 ** v), light = tileColor(v).getHSL({}).l > 0.62;
-    ctx.fillStyle = light ? '#3b2d22' : '#fffaf3';
+    const text = String(2 ** v), light = tileColor(v).getHSL({}).l > 0.5;
+    ctx.fillStyle = light ? '#2a1406' : '#fff4e6';
     ctx.font = `700 ${text.length <= 2 ? 132 : text.length === 3 ? 108 : 84}px "Space Grotesk", "Inter", system-ui, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 128, 136);
     const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
     return (labelCache[v] = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
   }
   const labelGeo = new THREE.PlaneGeometry(0.86, 0.86); labelGeo.rotateX(-Math.PI / 2);
+  const tileHeight = (v) => ($('height').checked ? 0.16 + 0.085 * v : TILE_H);   // optional: taller = bigger value
   function makeTile(v) {
-    const g = new THREE.Group();
-    const m = new THREE.Mesh(tileGeo, tileMat(v)); m.castShadow = true; m.receiveShadow = true; g.add(m);
-    const l = new THREE.Mesh(labelGeo, labelMat(v)); l.position.y = TILE_H + 0.003; g.add(l);
+    const g = new THREE.Group(), h = tileHeight(v);
+    const m = new THREE.Mesh(tileGeo, tileMat(v)); m.scale.y = h / TILE_H; m.castShadow = true; m.receiveShadow = true; g.add(m);
+    const l = new THREE.Mesh(labelGeo, labelMat(v)); l.position.y = h + 0.003; g.add(l);
     return g;
   }
 
@@ -243,7 +246,7 @@ label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; text-tr
       const len = 0.25 + 1.1 * Math.min(1, w);
       shaft.scale.z = len; shaft.position.z = -len / 2; head.position.z = -len - 0.2;
       const chosen = m.action === a;
-      mat.color.set(chosen ? 0xd2452b : 0xb9a596); mat.opacity = chosen ? 0.95 : 0.55;
+      mat.color.set(chosen ? 0xff5a1f : 0x7a5240); mat.emissive.set(chosen ? 0x5a1400 : 0x000000); mat.opacity = chosen ? 0.97 : 0.6;
       const edge = 2 * STEP + 0.55; g.position.set(dx * edge, 0.06, dz * edge);
     });
   }
@@ -346,6 +349,7 @@ label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; text-tr
   $('fwd').addEventListener('click', () => { stopPlay(); if (!anim) startMove(); });
   $('pos').addEventListener('input', () => { stopPlay(); show(Number($('pos').value)); });
   $('arrows').addEventListener('change', updatePanel);
+  $('height').addEventListener('change', () => { if (!anim) setBoard(boardAt(t)); });
   controls.addEventListener('start', () => { lastInteract = Infinity; });
   controls.addEventListener('end', () => { lastInteract = performance.now(); });
 

@@ -1,0 +1,22 @@
+{
+  "git_commit": "5e9fee9d9bc65670abf2a6e5d3a5b8a99d4f2ef7",
+  "git_dirty": false,
+  "started_at": "2026-11-18T03:31:02-05:00",
+  "python": "3.13.7",
+  "torch": "2.15.0",
+  "threads": 1,
+  "platform": "macOS-26.7.2-arm64-arm-64bit-Mach-O",
+  "hostname": "Farhans-MacBook-Air.local",
+  "pid": 3311,
+  "argv": [
+    "/Users/farhan/rl-2048/rl2048/runner.py",
+    "--config",
+    "/Users/farhan/rl-2048/configs/dqn_n2.json",
+    "--seed",
+    "3",
+    "--threads",
+    "1",
+    "--run-name",
+    "dqn-n2-s3"
+  ]
+}
