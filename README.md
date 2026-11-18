@@ -16,16 +16,18 @@ make real research progress, and learn RL deeply along the way.
 ## At a glance
 
 <!-- RESULTS:START -->
-<p align="center"><img src="docs/media/day1_scores.png" alt="Mean evaluation score with 95% intervals: random 1,087, PPO 2,004, DQN preview 2,071, greedy 3,085" width="85%"></p>
+<p align="center"><img src="docs/media/n2_scores.png" alt="N2 mean evaluation scores with 95% intervals: DQN seeds 3,245, 3,382, 3,972 and 3,009, pooled 3,402, against greedy 3,085 and random 1,087" width="85%"></p>
 
 | Agent | Mean score | 95% CI | Reached 512 | Status |
 |---|---:|---:|---:|---|
 | Random | 1,087 | 1,016 – 1,160 | 0.0% | baseline |
 | **Greedy** (score to beat) | **3,085** | 2,866 – 3,317 | 14.5% | baseline |
-| DQN, 500k-step preview | 2,071 | 1,950 – 2,197 | 2.0% | preliminary, 1 seed |
 | PPO, pipeline check (N1) | 2,004 | 1,934 – 2,076 | 2.0% | 3 seeds, 20M steps each |
+| **Vanilla DQN (N2)** | **3,402** | 3,279 – 3,529 | 22.0% | 4 seeds, 6M steps each, untuned |
 
-*Day 1 (2026-11-18). All agents are scored on the same 200 evaluation games.*
+*As of N2 (2026-11-18). All agents are scored on the same 200 evaluation games; DQN's row pools 800 games (4 seeds).*
+**Verdict so far: level with greedy, probably slightly better, not yet reliably better.** The pooled interval is above
+greedy, but one of the four seeds (3,009) isn't, so the pre-registered pass rule fails. The formal test is N4, after tuning.
 <!-- RESULTS:END -->
 
 ---
@@ -161,8 +163,32 @@ is a fallback.
 
 <p align="center"><img src="docs/media/action_gap.png" alt="Histogram of the gap between the DQN's best and second-best move: median 2.2 points against a typical value of 1,908 points" width="85%"></p>
 
-The full write-up, with worked examples, limitations and open questions, is in the
-[research log](research_log.md).
+## What N2 found (night 1, DQN)
+
+**Gate 3 passes: DQN clearly beats random, and is now level with greedy.** With 12× the preview's budget (6M steps)
+and 4 seeds, the four agents scored 3,245, 3,382, 3,972 and 3,009. Pooled, that's 3,402, with more games reaching
+512 than greedy (22% vs 14.5%). One seed sits just below greedy, so under the rule fixed before any run, DQN doesn't
+yet *reliably* beat it.
+
+<p align="center"><img src="docs/media/n2_learning_curves.png" alt="Validation score vs environment steps for four DQN seeds, rising past greedy around 4 million steps and then oscillating" width="85%"></p>
+
+**The problem now is reliability.** The curves rise until about 4M steps and then jump by up to ~1,300 points
+between checkpoints, and the seeds end up almost 1,000 points apart. One clear cause is **over-estimation** [13]:
+taking a max over noisy estimates inflates the training target, and bootstrapping compounds it. Early in training the
+Q-values reached up to ~50× the real return, and they are still 19–40% too high at the end.
+
+<p align="center"><img src="docs/media/n2_q_overestimation.png" alt="Mean Q-value in points over training, on a log scale, peaking between 8,000 and 50,000 near 1.2 million steps and settling slightly above the measured return of about 900" width="85%"></p>
+
+**It has learned real strategy.** In a position where "up" and "down" both score 20 points right now, DQN rates
+"down" about 100 points lower, because it would pull the big tiles off the top edge. Greedy can't see that difference.
+
+<p align="center">
+  <img src="docs/media/n2_best_game_1024.gif" alt="The last 60 moves of the DQN's best validation game, reaching the 1024 tile" width="60%">
+</p>
+<p align="center"><em>DQN seed 2's best of 50 validation games (score 9,924, reaches 1024). Chosen as the best, not typical: its median is 3,380.</em></p>
+
+The full write-ups, with worked examples, limitations and open questions, are in the
+[research log](research_log.md) (Entry 2: Day 1; Entry 3: N2).
 
 ---
 
@@ -186,7 +212,7 @@ Build both pages locally with `python scripts/build_viewers.py` and open them fr
 | Night | Batch | Question it answers |
 |---|---|---|
 | N1 · 11-18 ✅ | PPO × 3 seeds | Does the whole pipeline work end to end? **Yes**; PPO scores 2,004 |
-| N2 · 11-18 🏃 | Vanilla DQN × 4 seeds | Does DQN reliably beat random (gate 3)? How fast is the laptop with 4 runs? *Running since 03:31.* |
+| N2 · 11-18 ✅ | Vanilla DQN × 4 seeds | Does DQN reliably beat random (gate 3)? **Yes**, and it reaches greedy's level: pooled 3,402, but 1 of 4 seeds below 3,085. The laptop sustains ~1,020 steps/s per run with 4 in parallel, so later runs can have 6.5M steps (proposed) |
 | N3 · 11-20 | 12-config sweep | Which learning rate, target-sync interval and γ work best? |
 | N4 · 11-21 | Top 2 configs × 3 seeds | **Does vanilla DQN beat greedy?** |
 | N5 · 11-22 | Double DQN, 3-step returns, log reward | Which single change helps most? |
