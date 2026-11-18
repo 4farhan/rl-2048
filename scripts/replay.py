@@ -9,6 +9,9 @@ were legal, the agent's view of each move, the move it chose, the points it scor
   - PPO:    the policy's probability for each move
   - greedy: the points each move would score right now
   - random: nothing (it doesn't look)
+Each move also records "tiles" ([source cell, destination cell, value] for every tile), "merges" ([cell, new value])
+and "spawn" ([cell, value] of the tile added after the slide), so viewers can animate slides and merges
+(rl2048/tile_moves.py; cells are 0-15, row-major).
 MP4/GIF rendering (the rest of docs/visualization.md §1) can be built on top of these files later.
 """
 
@@ -26,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from rl2048.baselines import greedy_agent, random_agent  # noqa: E402
 from rl2048.env import Game2048Env  # noqa: E402
+from rl2048.tile_moves import slide_with_origins, spawned_tile  # noqa: E402
 
 MOVES = ["up", "right", "down", "left"]
 
@@ -88,9 +92,11 @@ def play(spec, seed):
             break
         action, values = agent(env, board)
         before = env.score
+        slide = slide_with_origins(board, action)            # where every tile goes, for animation
         nxt, _, term, trunc, info = env.step(action)
         moves.append({"board": board.flatten().tolist(), "legal": [a in legal for a in range(4)],
-                      "values": values, "action": action, "points": int(env.score - before), "score": int(env.score)})
+                      "values": values, "action": action, "points": int(env.score - before), "score": int(env.score),
+                      "tiles": slide["tiles"], "merges": slide["merges"], "spawn": spawned_tile(slide["after"], nxt)})
         board = nxt
         if term or trunc:
             break

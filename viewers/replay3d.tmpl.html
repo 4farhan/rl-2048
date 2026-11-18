@@ -1,0 +1,391 @@
+<title>2048 Agents in 3D</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: a stage (3D canvas with a small HUD) above a control strip, with the agent's view of each move beside it. */
+:root {
+  --bg: #f4f1ec; --panel: #fffdf9; --fg: #1d1a17; --muted: #6b645c; --line: #e4ddd2;
+  --accent: #c2462e; --accent-ink: #ffffff; --bar: #f0d9c9; --illegal: #b3aba0;
+  --stage-top: #f7f3ed; --stage-bottom: #e7e0d5;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15130f; --panel: #1f1c18; --fg: #f1ece4; --muted: #a59d92; --line: #35302a;
+  --accent: #f07a5c; --accent-ink: #1d1a17; --bar: #4a342b; --illegal: #6a6259;
+  --stage-top: #24201b; --stage-bottom: #14120f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #15130f; --panel: #1f1c18; --fg: #f1ece4; --muted: #a59d92; --line: #35302a;
+  --accent: #f07a5c; --accent-ink: #1d1a17; --bar: #4a342b; --illegal: #6a6259;
+  --stage-top: #24201b; --stage-bottom: #14120f; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); }
+.wrap { max-width: 1200px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 40px; display: grid; gap: 16px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.5rem, 3vw, 2rem); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 72ch; line-height: 1.55; }
+.main { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.stage { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line);
+  background: linear-gradient(var(--stage-top), var(--stage-bottom)); height: clamp(360px, 62vh, 640px); touch-action: none; }
+.stage canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.stage canvas:active { cursor: grabbing; }
+.hud { position: absolute; left: 14px; top: 12px; display: grid; gap: 2px; pointer-events: none; }
+.hud .agent { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; }
+.hud .meta { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hudscore { position: absolute; right: 14px; top: 10px; text-align: right; pointer-events: none; }
+.hudscore small { display: block; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.hudscore b { font-family: var(--font-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.over { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 999px; padding: 6px 14px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.hint { position: absolute; right: 14px; bottom: 12px; font-size: 0.72rem; color: var(--muted); pointer-events: none; }
+.fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+.side { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 14px; min-width: 0; }
+.side h2 { font-family: var(--font-display); font-size: 0.95rem; margin: 0; }
+.viewlabel { font-size: 0.72rem; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; }
+.row { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; font-size: 0.85rem; }
+.arrow { text-align: center; color: var(--muted); font-size: 1rem; }
+.track { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+.fill { height: 100%; background: var(--bar); border-radius: 5px; }
+.val { font-family: var(--font-mono); font-size: 0.78rem; min-width: 6ch; text-align: right; font-variant-numeric: tabular-nums; }
+.row.chosen .arrow, .row.chosen .val { color: var(--accent); font-weight: 700; }
+.row.chosen .fill { background: var(--accent); }
+.row.illegal, .row.illegal .val { color: var(--illegal); }
+.note { font-size: 0.8rem; color: var(--muted); line-height: 1.5; min-height: 3em; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; padding: 7px 12px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button, select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; min-width: 80px; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; display: inline-flex; gap: 8px; align-items: center; }
+.slider { flex: 1 1 200px; display: flex; gap: 10px; align-items: center; min-width: 0; }
+.slider input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.count { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+.toggles { display: flex; gap: 14px; flex-wrap: wrap; }
+.toggles label { text-transform: none; letter-spacing: 0; font-size: 0.85rem; color: var(--fg); cursor: pointer; }
+.toggles input { accent-color: var(--accent); }
+.foot { font-size: 0.8rem; color: var(--muted); line-height: 1.6; max-width: 90ch; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>2048 Agents in 3D</h1>
+    <p class="lede">Day 1 of the rl-2048 sprint, replayed on a physical board. Pick an agent and a starting board, then press Play.
+      The arrows around the tray show how the agent rated each move; the brightest one is the move it chose.</p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Replay controls">
+    <div class="seg" id="agents" role="group" aria-label="Agent"></div>
+    <label for="seed">Board <select id="seed"></select></label>
+    <button id="play" class="primary">Play</button>
+    <button id="fwd" aria-label="Next move">Step ▶</button>
+    <label for="speed">Speed <select id="speed"><option value="520">Slow</option><option value="260" selected>Normal</option><option value="120">Fast</option></select></label>
+    <div class="slider"><input id="pos" type="range" min="0" max="0" value="0" aria-label="Move number"><span class="count" id="count"></span></div>
+  </div>
+
+  <div class="main">
+    <div class="stage" id="stage">
+      <div class="hud"><span class="agent" id="hud-agent">—</span><span class="meta" id="hud-meta"></span></div>
+      <div class="hudscore"><small>Score</small><b id="hud-score">0</b></div>
+      <div class="over" id="over" hidden></div>
+      <div class="hint" id="hint">Drag to orbit · scroll to zoom</div>
+    </div>
+    <aside class="side">
+      <div>
+        <h2 id="side-title">The agent's view</h2>
+        <div class="viewlabel" id="side-label"></div>
+      </div>
+      <div id="rows"></div>
+      <div class="note" id="note"></div>
+      <div class="toggles">
+        <label><input type="checkbox" id="orbit" checked> Cinematic camera</label>
+        <label><input type="checkbox" id="arrows" checked> Move arrows</label>
+      </div>
+    </aside>
+  </div>
+
+  <p class="foot">Recorded with <code>scripts/replay.py</code> on validation seeds 100,000–100,002. Every slide and merge is replayed from the tile movements the
+    game actually made (<code>rl2048/tile_moves.py</code>, tested against the game rules). DQN values are expected future points; PPO shows policy probabilities;
+    greedy shows the points each move scores now. PPO is N1 seed 1's best checkpoint; the DQN is the 500k-step preview. Tile colours are this project's own warm ramp.</p>
+</div>
+
+<script type="application/json" id="replays">__DATA__</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(() => {
+  const DATA = JSON.parse(document.getElementById('replays').textContent);
+  const ARROWS = ['↑', '→', '↓', '←'], NAMES = ['up', 'right', 'down', 'left'];
+  const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+  const $ = (id) => document.getElementById(id);
+  const stage = $('stage');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let agentIdx = 3, seed = Object.keys(DATA)[0];
+
+  // ---------- controls ----------
+  for (const s of Object.keys(DATA)) $('seed').append(new Option(`Seed ${Number(s).toLocaleString('en-US')}`, s));
+  DATA[seed].forEach((g, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = g.title; b.dataset.i = i;
+    b.setAttribute('aria-pressed', String(i === agentIdx)); $('agents').append(b);
+  });
+  const rowsEl = $('rows'); const rows = NAMES.map((n, a) => {
+    const r = document.createElement('div'); r.className = 'row'; r.title = n;
+    r.innerHTML = `<span class="arrow" aria-hidden="true">${ARROWS[a]}</span><div class="track"><div class="fill"></div></div><span class="val"></span>`;
+    rowsEl.append(r); return r;
+  });
+
+  if (!window.THREE || !THREE.OrbitControls) {
+    const f = document.createElement('div'); f.className = 'fallback';
+    f.textContent = 'The 3D view needs WebGL and could not start in this browser. The 2D replay viewer shows the same games.';
+    stage.append(f); return;
+  }
+
+  // ---------- scene ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  stage.prepend(renderer.domElement);
+  renderer.domElement.setAttribute('role', 'img');
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 7; controls.maxDistance = 16;
+  controls.minPolarAngle = 0.15; controls.maxPolarAngle = 1.25; controls.target.set(0, 0.2, 0);
+
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function applyTheme() {
+    const bottom = new THREE.Color(css('--stage-bottom'));
+    scene.fog = new THREE.Fog(bottom, 14, 30);
+    floorMat.color = bottom.clone().multiplyScalar(0.98);
+  }
+
+  scene.add(new THREE.HemisphereLight(0xfff6ea, 0x6b5d50, 0.55));
+  const key = new THREE.DirectionalLight(0xfff1e0, 1.25);
+  key.position.set(-5, 9, 6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30 }); key.shadow.radius = 6; key.shadow.bias = -0.0005;
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xd9e6ff, 0.35); fill.position.set(6, 4, 3); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.45); rim.position.set(0, 5, -8); scene.add(rim);
+
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xe7e0d5, roughness: 0.95 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), floorMat);
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+  function roundedBox(w, d, h, r, bevel) {
+    const s = new THREE.Shape(), x = -w / 2, y = -d / 2;
+    s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+    s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
+    s.lineTo(x + r, y + d); s.quadraticCurveTo(x, y + d, x, y + d - r);
+    s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+    const g = new THREE.ExtrudeGeometry(s, { depth: h - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 10 });
+    g.rotateX(-Math.PI / 2); g.translate(0, bevel, 0); return g;
+  }
+
+  const STEP = 1.06, TRAY_H = 0.32, TILE_H = 0.26;
+  const tray = new THREE.Mesh(roundedBox(4 * STEP + 0.42, 4 * STEP + 0.42, TRAY_H, 0.22, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x5a4434, roughness: 0.55, metalness: 0.05 }));
+  tray.castShadow = true; tray.receiveShadow = true; scene.add(tray);
+  const wellGeo = roundedBox(0.94, 0.94, 0.03, 0.1, 0.008), wellMat = new THREE.MeshStandardMaterial({ color: 0x7a604c, roughness: 0.8 });
+  const cellPos = (cell) => new THREE.Vector3(((cell % 4) - 1.5) * STEP, TRAY_H, (Math.floor(cell / 4) - 1.5) * STEP);
+  for (let c = 0; c < 16; c++) { const w = new THREE.Mesh(wellGeo, wellMat); w.position.copy(cellPos(c)); w.position.y -= 0.02; w.receiveShadow = true; scene.add(w); }
+
+  // Tile colours: this project's own warm ramp, sand -> apricot -> coral -> crimson -> deep rose as values grow.
+  const tileColor = (v) => { const t = Math.min(v, 13) / 13; const c = new THREE.Color();
+    c.setHSL(((40 - t * 62) + 360) % 360 / 360, 0.42 + t * 0.4, 0.84 - t * 0.44); return c; };
+  const tileGeo = roundedBox(0.92, 0.92, TILE_H, 0.14, 0.045);
+  const matCache = {}, labelCache = {};
+  const tileMat = (v) => matCache[v] || (matCache[v] = new THREE.MeshStandardMaterial({ color: tileColor(v), roughness: 0.38, metalness: 0.02 }));
+  function labelMat(v) {
+    if (labelCache[v]) return labelCache[v];
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const ctx = cv.getContext('2d');
+    const text = String(2 ** v), light = tileColor(v).getHSL({}).l > 0.62;
+    ctx.fillStyle = light ? '#3b2d22' : '#fffaf3';
+    ctx.font = `700 ${text.length <= 2 ? 132 : text.length === 3 ? 108 : 84}px "Space Grotesk", "Inter", system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 128, 136);
+    const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+    return (labelCache[v] = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  }
+  const labelGeo = new THREE.PlaneGeometry(0.86, 0.86); labelGeo.rotateX(-Math.PI / 2);
+  function makeTile(v) {
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(tileGeo, tileMat(v)); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    const l = new THREE.Mesh(labelGeo, labelMat(v)); l.position.y = TILE_H + 0.003; g.add(l);
+    return g;
+  }
+
+  // Move arrows around the tray edges: up = far side (-z), right = +x, down = near side (+z), left = -x.
+  const arrowGroup = new THREE.Group(); scene.add(arrowGroup);
+  const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const arrows = DIRS.map(([dx, dz]) => {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0xc2462e, roughness: 0.5, transparent: true, opacity: 0.9 });
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 1), mat); shaft.castShadow = true;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 24), mat); head.rotation.x = -Math.PI / 2; head.castShadow = true;
+    g.add(shaft, head); g.userData = { shaft, head, mat, dx, dz };
+    g.rotation.y = Math.atan2(-dx, -dz); arrowGroup.add(g); return g;
+  });
+  function setArrows(m, kind) {
+    const show = $('arrows').checked && m && kind !== 'none';
+    arrowGroup.visible = !!show; if (!show) return;
+    const legalVals = m.values.map((v, a) => (m.legal[a] ? v : null)).filter((v) => v !== null);
+    const max = Math.max(...legalVals.map(Math.abs), 1e-9);
+    arrows.forEach((g, a) => {
+      const { shaft, head, mat, dx, dz } = g.userData, ok = m.legal[a];
+      g.visible = ok; if (!ok) return;
+      const w = kind === 'prob' ? m.values[a] : Math.max(0, m.values[a] / max);
+      const len = 0.25 + 1.1 * Math.min(1, w);
+      shaft.scale.z = len; shaft.position.z = -len / 2; head.position.z = -len - 0.2;
+      const chosen = m.action === a;
+      mat.color.set(chosen ? 0xd2452b : 0xb9a596); mat.opacity = chosen ? 0.95 : 0.55;
+      const edge = 2 * STEP + 0.55; g.position.set(dx * edge, 0.06, dz * edge);
+    });
+  }
+
+  // ---------- replay state ----------
+  let game, t = 0, tiles = {}, anim = null, playing = false, lastInteract = -1e9;
+  const tileGroup = new THREE.Group(); scene.add(tileGroup);
+  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const easeBack = (x) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+
+  function setBoard(board, pops = [], spawn = null) {
+    tileGroup.clear(); tiles = {};
+    board.forEach((v, cell) => { if (!v) return; const tile = makeTile(v); tile.position.copy(cellPos(cell)); tileGroup.add(tile); tiles[cell] = tile; });
+    return { pops: pops.map((c) => tiles[c]).filter(Boolean), spawn: spawn !== null ? tiles[spawn] : null };
+  }
+  const boardAt = (i) => (i < game.moves.length ? game.moves[i].board : game.final.board);
+
+  function show(i) {          // jump straight to the position before move i
+    anim = null; t = i; setBoard(boardAt(t)); updatePanel();
+  }
+
+  function startMove() {
+    if (t >= game.moves.length) { stopPlay(); return; }
+    const m = game.moves[t], dur = reduceMotion ? 1 : Number($('speed').value);
+    const slides = m.tiles.map(([src, dst]) => ({ tile: tiles[src], from: cellPos(src), to: cellPos(dst) })).filter((s) => s.tile);
+    anim = { phase: 'slide', start: performance.now(), dur, slides, m };
+  }
+
+  function stepAnim(now) {
+    if (!anim) return;
+    const k = Math.min(1, (now - anim.start) / anim.dur);
+    if (anim.phase === 'slide') {
+      const e = ease(k);
+      for (const s of anim.slides) s.tile.position.lerpVectors(s.from, s.to, e);
+      if (k >= 1) {
+        t += 1;
+        const merged = anim.m.merges.map(([c]) => c), sp = anim.m.spawn ? anim.m.spawn[0] : null;
+        const got = setBoard(boardAt(t), merged, sp);
+        if (got.spawn) got.spawn.scale.setScalar(0.01);
+        anim = { phase: 'settle', start: now, dur: reduceMotion ? 1 : Math.max(120, anim.dur * 0.7), pops: got.pops, spawn: got.spawn };
+        updatePanel();
+      }
+    } else {
+      const p = easeBack(k);
+      for (const tile of anim.pops) { const s = 1 + 0.16 * Math.sin(Math.PI * k); tile.scale.set(s, 1 + 0.25 * Math.sin(Math.PI * k), s); }
+      if (anim.spawn) anim.spawn.scale.setScalar(Math.max(0.01, p));
+      if (k >= 1) {
+        for (const tile of anim.pops) tile.scale.set(1, 1, 1);
+        if (anim.spawn) anim.spawn.scale.setScalar(1);
+        anim = null;
+        if (playing) startMove();
+      }
+    }
+  }
+
+  function updatePanel() {
+    const n = game.moves.length, done = t >= n, m = done ? null : game.moves[t];
+    $('pos').max = String(n); $('pos').value = String(t);
+    $('count').textContent = `move ${Math.min(t, n)} of ${n}`;
+    $('hud-agent').textContent = game.title;
+    $('hud-meta').textContent = game.subtitle;
+    $('hud-score').textContent = fmt.format(done ? game.final.score : t > 0 ? game.moves[t - 1].score : 0);
+    $('over').hidden = !done;
+    if (done) $('over').textContent = `Game over · ${fmt.format(game.final.score)} points · max tile ${game.final.max_tile}`;
+    $('side-label').textContent = game.value_label || 'No evaluation';
+    renderer.domElement.setAttribute('aria-label', `${game.title} playing 2048, move ${Math.min(t, n)} of ${n}, score ${$('hud-score').textContent}`);
+    rows.forEach((r, a) => {
+      const v = m && m.values ? m.values[a] : null, legal = m ? m.legal[a] : false;
+      r.hidden = game.kind === 'none';
+      r.classList.toggle('chosen', !!m && m.action === a); r.classList.toggle('illegal', !!m && !legal);
+      const fill = r.querySelector('.fill'), val = r.querySelector('.val');
+      if (!m || v === null || v === undefined || !legal) { fill.style.width = '0%'; val.textContent = m && !legal ? 'illegal' : '—'; return; }
+      const legalVals = m.values.filter((x, i) => m.legal[i] && x !== null);
+      const top = Math.max(...legalVals.map(Math.abs), 1e-9);
+      fill.style.width = `${Math.min(100, game.kind === 'prob' ? v * 100 : Math.max(0, v / top * 100))}%`;
+      val.textContent = game.kind === 'prob' ? `${Math.round(v * 100)}%` : fmt.format(v);
+    });
+    let note = '';
+    if (game.kind === 'none') note = 'Picks a random legal move. It does not evaluate the options, so there are no arrows.';
+    else if (m && game.kind === 'q') {
+      const lv = m.values.filter((x, i) => m.legal[i]);
+      note = `Chose ${NAMES[m.action]}. The legal moves are ${fmt.format(Math.max(...lv) - Math.min(...lv))} points apart, on a value of about ${fmt.format(Math.max(...lv))}: the small action gap from the research log.`;
+    } else if (m && game.kind === 'prob') note = `Chose ${NAMES[m.action]} with ${Math.round(m.values[m.action] * 100)}% probability.`;
+    else if (m && game.kind === 'points') note = m.points ? `Chose ${NAMES[m.action]}, scoring ${m.points} points now.` : `No merge available; chose ${NAMES[m.action]}, keeping the most empty cells.`;
+    $('note').textContent = note;
+    setArrows(m, game.kind);
+  }
+
+  function load() {
+    stopPlay(); game = DATA[seed][agentIdx];
+    document.querySelectorAll('#agents button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.i) === agentIdx)));
+    show(Math.min(30, game.moves.length));
+  }
+  function startPlay() { if (t >= game.moves.length) show(0); playing = true; $('play').textContent = 'Pause'; if (!anim) startMove(); }
+  function stopPlay() { playing = false; $('play').textContent = 'Play'; }
+
+  $('agents').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; agentIdx = Number(b.dataset.i); load(); });
+  $('seed').addEventListener('change', () => { seed = $('seed').value; load(); });
+  $('play').addEventListener('click', () => (playing ? stopPlay() : startPlay()));
+  $('fwd').addEventListener('click', () => { stopPlay(); if (!anim) startMove(); });
+  $('pos').addEventListener('input', () => { stopPlay(); show(Number($('pos').value)); });
+  $('arrows').addEventListener('change', updatePanel);
+  controls.addEventListener('start', () => { lastInteract = Infinity; });
+  controls.addEventListener('end', () => { lastInteract = performance.now(); });
+
+  // ---------- camera, sizing, loop ----------
+  let orbitAngle = 0.35, clock = performance.now();
+  function placeCamera(angle, now) {
+    const tilt = 0.82 + 0.16 * Math.sin(now / 9000), dist = 11.5;
+    camera.position.set(Math.sin(angle) * Math.sin(tilt) * dist, Math.cos(tilt) * dist + 0.2, Math.cos(angle) * Math.sin(tilt) * dist);
+    camera.lookAt(controls.target);
+  }
+  placeCamera(orbitAngle, 0);
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(stage);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - clock) / 1000); clock = now;
+    stepAnim(now);
+    const cinematic = $('orbit').checked && !reduceMotion && now - lastInteract > 3500;
+    if (cinematic) {
+      // Resume the slow orbit from wherever the viewer left the camera.
+      const off = camera.position.clone().sub(controls.target);
+      orbitAngle = Math.atan2(off.x, off.z) + dt * 0.09;
+      const r = Math.hypot(off.x, off.z), y = off.y, d = off.length();
+      const targetTilt = 0.82 + 0.16 * Math.sin(now / 9000);
+      const tilt = Math.acos(y / d) + (targetTilt - Math.acos(y / d)) * 0.02;
+      camera.position.set(controls.target.x + Math.sin(orbitAngle) * Math.sin(tilt) * d, controls.target.y + Math.cos(tilt) * d,
+        controls.target.z + Math.cos(orbitAngle) * Math.sin(tilt) * d);
+      camera.lookAt(controls.target);
+    } else controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  applyTheme(); resize(); load();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const k of Object.keys(labelCache)) delete labelCache[k]; setBoard(boardAt(t)); });
+  requestAnimationFrame(frame);
+})();
+</script>

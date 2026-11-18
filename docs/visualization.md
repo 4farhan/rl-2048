@@ -13,8 +13,17 @@ Part of §1 was pulled forward on Day 1:
   the same JSON. GIFs used in the research log live in `docs/media/`.
 - **Differs from the plan below:** rendering is a separate script rather than `replay.py --gif`, so one renderer
   handles any number of agents.
-- **Still open:** MP4 output needs a working ffmpeg (on 2026-11-18 Homebrew's ffmpeg was broken by an x265 upgrade;
-  fix with `brew reinstall ffmpeg`). The Three.js 3D replay viewer (§2, spec updated 2026-11-18) hasn't been started.
+- **3D viewer, Day 1 version (built 2026-11-18):** `viewers/replay3d.tmpl.html`, built into a self-contained page by
+  `python scripts/build_viewers.py` (the 2D viewer is `viewers/replay2d.tmpl.html`). It covers §2's look and motion:
+  tray, equal-height rounded tiles, eased slides, merge pop, cinematic orbit with drag, soft shadows, move arrows,
+  play/pause/speed. Slides come from real tile movements recorded by `replay.py` via `rl2048/tile_moves.py`, which
+  `tests/test_tile_moves.py` checks against the game rules.
+- **Deviations from §2:** tile colours use this project's own warm ramp (sand to deep rose) rather than the original
+  game's exact colours. Three.js is loaded at r147 (`three@0.147.0`), the last release with the classic
+  OrbitControls script build.
+- **Still open:** MP4 recording. Pages published as artifacts can't save files, so recording needs either a local
+  page or the GIF/MP4 renderer. MP4 also needs a working ffmpeg (on 2026-11-18 Homebrew's ffmpeg was broken by an
+  x265 upgrade; fix with `brew reinstall ffmpeg`).
 
 ## 1. `scripts/replay.py`: watch one game
 

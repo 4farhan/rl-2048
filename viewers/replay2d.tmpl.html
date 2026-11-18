@@ -1,0 +1,213 @@
+<title>2048 Agent Replays</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: a control strip over a grid of four synchronized agent panels; each panel = board + the agent's view of each move. */
+:root {
+  --bg: #f3f5f8; --panel: #ffffff; --fg: #17202e; --muted: #5c6878; --line: #dde3ea;
+  --cell: #e6eaf0; --accent: #3156d3; --chosen: #3156d3; --illegal: #a3acb9; --bar: #cfd8f6;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f141c; --panel: #171e29; --fg: #e8edf4; --muted: #94a0b2; --line: #2a3443;
+  --cell: #222b38; --accent: #8aa4ff; --chosen: #8aa4ff; --illegal: #566273; --bar: #2c3a63; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f141c; --panel: #171e29; --fg: #e8edf4; --muted: #94a0b2; --line: #2a3443;
+  --cell: #222b38; --accent: #8aa4ff; --chosen: #8aa4ff; --illegal: #566273; --bar: #2c3a63; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 40px; display: grid; gap: 20px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.6rem, 3vw, 2.1rem); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 70ch; line-height: 1.55; }
+.lede b { color: var(--fg); font-weight: 600; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; }
+.controls label { font-size: 0.78rem; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; display: flex; gap: 8px; align-items: center; }
+select, button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+button { cursor: pointer; min-width: 40px; }
+button.primary { background: var(--accent); color: var(--panel); border-color: var(--accent); font-weight: 600; min-width: 84px; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.slider { flex: 1 1 220px; display: flex; gap: 10px; align-items: center; min-width: 0; }
+.slider input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.movecount { font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; min-width: 0; align-content: start; }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.name { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; }
+.sub { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+.score { font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; font-variant-numeric: tabular-nums; text-align: right; }
+.score small { display: block; font-family: var(--font-body); font-weight: 500; font-size: 0.7rem; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+.board { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px; background: var(--line); border-radius: 10px; aspect-ratio: 1; max-width: 100%; }
+.cell { border-radius: 6px; background: var(--cell); display: grid; place-items: center; font-family: var(--font-display); font-weight: 700;
+  font-size: clamp(0.8rem, 2.4vw, 1.25rem); font-variant-numeric: tabular-nums; }
+.over { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 78%, transparent); font-family: var(--font-display); font-weight: 600; padding: 8px; }
+.over span { display: block; font-family: var(--font-body); font-weight: 500; font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+.view { display: grid; gap: 5px; }
+.viewlabel { font-size: 0.72rem; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+.row { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; font-size: 0.85rem; }
+.arrow { font-size: 1rem; text-align: center; color: var(--muted); }
+.track { height: 10px; background: var(--cell); border-radius: 5px; overflow: hidden; }
+.fill { height: 100%; background: var(--bar); border-radius: 5px; }
+.val { font-family: var(--font-mono); font-size: 0.78rem; font-variant-numeric: tabular-nums; min-width: 6ch; text-align: right; }
+.row.chosen .arrow, .row.chosen .val { color: var(--chosen); font-weight: 700; }
+.row.chosen .fill { background: var(--chosen); }
+.row.illegal { color: var(--illegal); }
+.row.illegal .val { color: var(--illegal); }
+.note { font-size: 0.78rem; color: var(--muted); line-height: 1.45; min-height: 2.3em; }
+.noview { font-size: 0.82rem; color: var(--muted); padding: 6px 0; }
+.foot { font-size: 0.8rem; color: var(--muted); line-height: 1.6; max-width: 80ch; }
+.foot code { font-family: var(--font-mono); font-size: 0.78rem; }
+@media (prefers-reduced-motion: no-preference) { .cell { transition: background-color 120ms ease-out; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>2048 Agent Replays</h1>
+    <p class="lede">Four agents, one starting board. Each panel replays a real game move by move, with what the agent <b>thought about each move</b> before choosing.
+      Games diverge after the first different move, because the new tile lands somewhere else. Watch the DQN's four values: they are almost identical, which is the small <b>action gap</b> from the research log.</p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Replay controls">
+    <label for="seed">Game <select id="seed"></select></label>
+    <button id="back" aria-label="Previous move">◀</button>
+    <button id="play" class="primary">Play</button>
+    <button id="fwd" aria-label="Next move">▶</button>
+    <label for="speed">Speed <select id="speed"><option value="600">Slow</option><option value="250" selected>Normal</option><option value="80">Fast</option></select></label>
+    <div class="slider"><input id="pos" type="range" min="0" max="0" value="0" aria-label="Move number"><span class="movecount" id="count">move 0</span></div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <p class="foot">Recorded with <code>scripts/replay.py</code> on validation seeds 100,000–100,002 (never the eval seeds).
+    DQN values are Q-values converted to game points: the score it expects from here on, discounted. PPO shows the probability its policy gives each move.
+    Greedy shows the points each move would score right now. Illegal moves are greyed out: every agent here is only allowed legal moves.
+    PPO is N1 seed 1's best checkpoint at the time of recording (8M of 20M steps); the DQN is the 500k-step preview.</p>
+</div>
+
+<script type="application/json" id="replays">__DATA__</script>
+<script>
+(() => {
+  const DATA = JSON.parse(document.getElementById('replays').textContent);
+  const ARROWS = ['↑', '→', '↓', '←'];
+  const NAMES = ['up', 'right', 'down', 'left'];
+  const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+  const seedSel = document.getElementById('seed'), pos = document.getElementById('pos'), count = document.getElementById('count');
+  const playBtn = document.getElementById('play'), speedSel = document.getElementById('speed'), grid = document.getElementById('grid');
+  let timer = null, panels = [];
+
+  // Tile colour: a cool-to-warm ramp of our own, keyed by log2 value. Dark tiles get light text.
+  const tileStyle = (v) => {
+    if (!v) return { bg: '', fg: '' };
+    const t = Math.min(v, 13) / 13;
+    const hue = 200 + t * 130;              // 200 sky -> 240 blue -> 275 violet -> 330 magenta
+    const light = 86 - t * 50;
+    return { bg: `hsl(${hue} ${55 + t * 25}% ${light}%)`, fg: light < 64 ? '#ffffff' : '#17202e' };
+  };
+
+  for (const seed of Object.keys(DATA)) seedSel.append(new Option(`Seed ${Number(seed).toLocaleString('en-US')}`, seed));
+
+  function build(seed) {
+    grid.replaceChildren();
+    panels = DATA[seed].map((g) => {
+      const card = document.createElement('section'); card.className = 'card';
+      card.innerHTML = `<div class="head"><div><div class="name"></div><div class="sub"></div></div>
+        <div class="score"><small>Score</small><span class="s">0</span></div></div>
+        <div class="board"></div><div class="view"></div><div class="note"></div>`;
+      card.querySelector('.name').textContent = g.title;
+      card.querySelector('.sub').textContent = g.subtitle;
+      const board = card.querySelector('.board');
+      const cells = Array.from({ length: 16 }, () => { const c = document.createElement('div'); c.className = 'cell'; board.append(c); return c; });
+      const over = document.createElement('div'); over.className = 'over'; over.hidden = true; board.append(over);
+      board.setAttribute('role', 'img');
+      const view = card.querySelector('.view');
+      let rows = [];
+      if (g.value_label) {
+        const lab = document.createElement('div'); lab.className = 'viewlabel'; lab.textContent = g.value_label; view.append(lab);
+        rows = NAMES.map((n, a) => {
+          const r = document.createElement('div'); r.className = 'row';
+          r.innerHTML = `<span class="arrow" aria-hidden="true">${ARROWS[a]}</span><div class="track"><div class="fill"></div></div><span class="val"></span>`;
+          r.title = n; view.append(r); return r;
+        });
+      } else {
+        const p = document.createElement('div'); p.className = 'noview'; p.textContent = 'Picks a random legal move. It doesn\'t evaluate the options.'; view.append(p);
+      }
+      grid.append(card);
+      return { g, card, cells, over, rows, board, score: card.querySelector('.s'), note: card.querySelector('.note') };
+    });
+    const maxLen = Math.max(...DATA[seed].map((g) => g.moves.length));
+    pos.max = String(maxLen); pos.value = '0';
+    render(0);
+  }
+
+  function render(t) {
+    count.textContent = `move ${t} of ${pos.max}`;
+    for (const p of panels) {
+      const { g } = p, done = t >= g.moves.length, m = done ? null : g.moves[t];
+      const board = done ? g.final.board : m.board;
+      board.forEach((v, i) => {
+        const c = p.cells[i], st = tileStyle(v);
+        c.textContent = v ? String(2 ** v) : '';
+        c.style.backgroundColor = st.bg; c.style.color = st.fg;
+      });
+      p.board.setAttribute('aria-label', `Board at move ${Math.min(t, g.moves.length)}`);
+      p.score.textContent = fmt.format(done ? g.final.score : (t === 0 ? 0 : g.moves[t - 1].score));
+      p.over.hidden = !done;
+      if (done) {
+        p.over.replaceChildren(document.createTextNode('Game over'));
+        const s = document.createElement('span');
+        s.textContent = `${fmt.format(g.final.score)} points · max tile ${g.final.max_tile} · ${g.final.n_moves} moves`;
+        p.over.append(s);
+      }
+      if (p.rows.length) {
+        const vals = m ? m.values : null;
+        const legalVals = vals ? vals.filter((v, a) => v !== null && m.legal[a]) : [];
+        const top = legalVals.length ? Math.max(...legalVals.map(Math.abs), 1e-9) : 1;
+        p.rows.forEach((r, a) => {
+          const v = vals ? vals[a] : null, legal = m ? m.legal[a] : false;
+          r.classList.toggle('chosen', !!m && m.action === a);
+          r.classList.toggle('illegal', !!m && !legal);
+          const fill = r.querySelector('.fill'), val = r.querySelector('.val');
+          if (!m || v === null || v === undefined) { fill.style.width = '0%'; val.textContent = m && !legal ? 'illegal' : '—'; return; }
+          const w = g.kind === 'prob' ? v * 100 : Math.max(0, (v / top) * 100);
+          fill.style.width = `${Math.min(100, w)}%`;
+          val.textContent = !legal ? 'illegal' : g.kind === 'prob' ? `${Math.round(v * 100)}%` : fmt.format(v);
+        });
+      }
+      let note = '';
+      if (m && g.kind === 'q') {
+        const lv = m.values.filter((v, a) => m.legal[a]);
+        if (lv.length > 1) note = `Spread between legal moves: ${fmt.format(Math.max(...lv) - Math.min(...lv))} points, on a value of about ${fmt.format(Math.max(...lv))}.`;
+        const best = m.values.indexOf(Math.max(...m.values));
+        if (!m.legal[best]) note += ` Its top value is on an illegal move (${NAMES[best]}); masking stops it.`;
+      } else if (m && g.kind === 'prob') {
+        note = `Chose ${NAMES[m.action]} with ${Math.round(m.values[m.action] * 100)}% probability.`;
+      } else if (m && g.kind === 'points') {
+        note = m.points ? `Scored ${m.points} points this move.` : 'No merge available; picked the move that leaves the most empty cells.';
+      }
+      p.note.textContent = note;
+    }
+  }
+
+  function step(d) { const t = Math.max(0, Math.min(Number(pos.max), Number(pos.value) + d)); pos.value = String(t); render(t); return t; }
+  function stop() { clearInterval(timer); timer = null; playBtn.textContent = 'Play'; }
+  function play() {
+    if (Number(pos.value) >= Number(pos.max)) { pos.value = '0'; render(0); }
+    playBtn.textContent = 'Pause';
+    timer = setInterval(() => { if (step(1) >= Number(pos.max)) stop(); }, Number(speedSel.value));
+  }
+  playBtn.addEventListener('click', () => (timer ? stop() : play()));
+  document.getElementById('back').addEventListener('click', () => { stop(); step(-1); });
+  document.getElementById('fwd').addEventListener('click', () => { stop(); step(1); });
+  pos.addEventListener('input', () => { stop(); render(Number(pos.value)); });
+  speedSel.addEventListener('change', () => { if (timer) { stop(); play(); } });
+  seedSel.addEventListener('change', () => { stop(); build(seedSel.value); });
+
+  build(seedSel.value);
+  pos.value = String(Math.min(40, Number(pos.max))); render(Number(pos.value));   // open mid-game, not on an empty board
+})();
+</script>

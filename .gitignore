@@ -15,3 +15,6 @@ results/**/checkpoints/
 runs/
 *.pt
 *.zip
+
+# Built viewer pages (regenerate with scripts/build_viewers.py)
+viewers/build/
