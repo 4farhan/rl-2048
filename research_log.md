@@ -188,7 +188,16 @@ What the replays add to the numbers:
 2. **PPO's policy is confident.** In 41% of its moves it puts more than 90% probability on a single move (median top probability 82%), even though PPO is trained with an entropy bonus that rewards keeping options open. Confidence is not the same as being right: its validation average stays flat at about 1,900–2,100 for the whole run (§3.6).
 3. **DQN's choices are near coin-flips between similar values.** Figure 4 makes §5's mechanism concrete: with gaps of a few points, small changes to the network flip the chosen move.
 
-Interactive version: the replay viewer artifact (private link, open from claude.ai), with play/pause, a move slider and 3 starting boards. To re-record and re-render:
+**Interactive viewers.** The same 12 games (4 agents × 3 starting boards) can be played in two browser viewers. Both are built from `results/replays/` by `python scripts/build_viewers.py` into `viewers/build/`, and published as private claude.ai artifacts.
+
+| Viewer | What it shows | Best for |
+|---|---|---|
+| **2D side by side** (`viewers/replay2d.tmpl.html`) | All four agents on one screen, with a shared move slider, value bars and a note under each board | Comparing decisions at the same move number |
+| **3D board** (`viewers/replay3d.tmpl.html`) | One agent at a time on a physical-looking board: heat-map tiles (pale yellow 2 to deep red 2048, big tiles glow), eased slides, a pop on each merge, a slowly orbiting camera you can drag, and arrows around the tray sized by how the agent rated each move | Seeing how a game unfolds, and the action gap: the DQN's four arrows are often almost the same length |
+
+The 3D slides are not reconstructed by the viewer. `scripts/replay.py` records where every tile actually moved, using `rl2048/tile_moves.py`, which `tests/test_tile_moves.py` checks against the game's own rules on 300 random boards in all 4 directions. An optional "height grows with value" mode turns the board into a skyline of tile values.
+
+To re-record and re-render:
 
 ```bash
 python scripts/replay.py --seed 100000 random greedy results/dqn-preview-s0 results/ppo-sanity-s1
@@ -291,7 +300,7 @@ A **dueling architecture** (Wang et al., 2016) targets the same problem from the
 ### 7. Next steps
 
 1. **N1 (done):** PPO × 3 seeds ran end to end in about 60 minutes per run (§3.6). The pipeline is ready for DQN batches.
-2. **N2 (tonight):** vanilla DQN × 4 seeds. This confirms gate 3 and measures the sustained 4-parallel speed that sets the N3/N4 budget.
+2. **N2 (launched 2026-11-18 03:31):** vanilla DQN × 4 seeds, 6M steps each. This confirms gate 3 and measures the sustained 4-parallel speed that sets the N3/N4 budget. In the first minutes each run trained at about 970 env steps/s, so 6M steps should take about 1.7 hours if throttling doesn't slow it further. Results go in Entry 3.
 3. **Proposed diagnostic:** log the action gap and the fraction of states where the greedy move changed since the last validation. That's cheap and directly tests the §5 hypothesis. To decide before N3.
 4. **N3 (11-20):** the 12-config sweep. Given §5, the target-sync interval (1k vs 10k) is the setting most likely to matter, because slower target updates usually stabilize the policy.
 

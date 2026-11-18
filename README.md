@@ -166,12 +166,27 @@ The full write-up, with worked examples, limitations and open questions, is in t
 
 ---
 
+## Watch the agents play
+
+Numbers summarize thousands of games; replays show what one game looks like. Every game is recorded move by move
+(`scripts/replay.py`): the board, the move chosen, how the agent rated each option, and where every tile slid.
+
+- **2D side by side:** all four agents from the same starting board, with a shared move slider and each agent's
+  view of every move. The GIF at the top of this page is a recording of it.
+- **3D board:** one agent at a time on a physical-looking tray, with heat-map tiles (pale yellow 2 to deep red
+  2048), eased slides, a pop on each merge, a slowly orbiting camera, and arrows sized by how the agent rated
+  each move. Watching the DQN, the four arrows are often nearly the same length: the action gap, made visible.
+
+Build both pages locally with `python scripts/build_viewers.py` and open them from `viewers/build/`.
+
+---
+
 ## Roadmap
 
 | Night | Batch | Question it answers |
 |---|---|---|
 | N1 · 11-18 ✅ | PPO × 3 seeds | Does the whole pipeline work end to end? **Yes**; PPO scores 2,004 |
-| N2 · 11-19 | Vanilla DQN × 4 seeds | Does DQN reliably beat random (gate 3)? How fast is the laptop with 4 runs? |
+| N2 · 11-18 🏃 | Vanilla DQN × 4 seeds | Does DQN reliably beat random (gate 3)? How fast is the laptop with 4 runs? *Running since 03:31.* |
 | N3 · 11-20 | 12-config sweep | Which learning rate, target-sync interval and γ work best? |
 | N4 · 11-21 | Top 2 configs × 3 seeds | **Does vanilla DQN beat greedy?** |
 | N5 · 11-22 | Double DQN, 3-step returns, log reward | Which single change helps most? |
