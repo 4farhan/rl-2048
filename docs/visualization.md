@@ -3,6 +3,19 @@
 **Status: backlog. Not part of the 2026-11-18 → 11-25 sprint** (PLAN.md §9). Pick it up after the sprint, or when
 watching games would help debug an agent.
 
+## Status (2026-11-18)
+
+Part of §1 was pulled forward on Day 1:
+
+- **Built:** `scripts/replay.py` records games as `results/replays/<agent>_<seed>.json`, for random, greedy, and any
+  DQN or PPO run directory. `scripts/render_replays.py` renders one or more replays side by side as a GIF, or as an MP4
+  when ffmpeg works, with `--first N`, `--last N` and `--every k`. A browser replay viewer (claude.ai artifact) plays
+  the same JSON. GIFs used in the research log live in `docs/media/`.
+- **Differs from the plan below:** rendering is a separate script rather than `replay.py --gif`, so one renderer
+  handles any number of agents.
+- **Still open:** MP4 output needs a working ffmpeg (on 2026-11-18 Homebrew's ffmpeg was broken by an x265 upgrade;
+  fix with `brew reinstall ffmpeg`). The Three.js 3D replay viewer (§2, spec updated 2026-11-18) hasn't been started.
+
 ## 1. `scripts/replay.py`: watch one game
 
 Play one game with a trained agent and save it as video.
@@ -22,13 +35,47 @@ python scripts/replay.py results/<run> --seed 0 --gif --last 50   # GIF of the l
 - **Open questions for later:** MP4 needs an encoder (ffmpeg via matplotlib's writer, or imageio-ffmpeg, which would be
   a new dependency); frame rate; whether to show the afterstate between the slide and the spawn.
 
-## 2. Three.js 3D viewer: later
+## 2. Three.js 3D replay viewer: later
 
-A browser viewer that plays the replay JSON files.
+**Status: backlog, not this week.** Spec updated 2026-11-18; it replaces the earlier sketch, where tile height scaled
+with log2(value).
 
-- **Tiles:** blocks whose height scales with log2(value).
-- **Animation:** slides and merges between moves.
-- **Camera:** orbits the board and can be dragged.
-- **Q-values:** shown as arrows in the 4 move directions, sized by value.
+**What it is:** a 3D *presentation* of the normal 2D 4×4 board. It is not a 3D game: the rules, the grid and the
+moves are exactly the ones in `rl2048/env.py`, and the viewer only plays back recorded games.
+
+### Look
+
+- **Board:** a physical-looking tray resting on a surface.
+- **Tiles:** slightly thick blocks with rounded edges, **all the same height**, with the number on the top face.
+- **Colour:** like classic 2048, getting warmer as values grow.
+- **Lighting:** studio-style lights with soft shadows.
+
+### Motion
+
+- **Slides:** tiles slide to their new cells with smooth, eased animation.
+- **Merges:** a merge does a small pop.
+- **Camera:** slowly orbits and tilts around the board, cinematic by default. Dragging takes over and orbits by hand.
+- **Optional:** Q-value arrows around the board's edges, one per move direction, sized by value. This uses the
+  `values` already stored in each replay move.
+
+### Playback and recording
+
+- **Input:** plays replay JSON files from `scripts/replay.py` (`results/replays/<agent>_<seed>.json`).
+- **Controls:** play/pause and speed.
 - **Recording:** saves the animation as MP4.
-- **Input:** loads `results/replays/*.json`, so nothing new is needed on the Python side once `replay.py` exists.
+
+### Implementation notes for later
+
+- **Animation data:** each replay move stores the board before the move and the chosen action. Sliding and merging
+  need to know where each tile came from, so the viewer must recompute the move with the same rules as
+  `Game2048Env.move`, or `replay.py` must also record tile origins. Recording them is safer: one source of truth.
+- **New tiles:** they appear after each move. The next move's board contains them, so the viewer can find them by
+  diffing.
+
+### References (look and feel only)
+
+Use these for look and feel only. **Don't copy their code or assets.**
+
+- Codrops, "Buildings Wave Animation with Three.js": lighting, fog, camera movement and easing.
+- LightningChart's rounded 3D boxes: tile shape.
+- ziap.github.io/2048-ai: the UI around the board.

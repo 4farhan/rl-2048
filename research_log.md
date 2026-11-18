@@ -43,14 +43,14 @@ Results from 1 seed or a short budget are labelled **preliminary**. Claims that 
 
 ## 2026-11-18 · Entry 2: DQN validity gates and a first look at DQN on 2048
 
-**Status:** preliminary. The 2048 result is 1 seed and 500k steps; the PPO pipeline check (N1) is still running.
+**Status:** preliminary. The DQN result on 2048 is 1 seed and 500k steps. N1 (PPO pipeline check, 3 seeds) completed and is in §3.6.
 **Authors:** Claude, with Farhan (ReplayBuffer, research plan).
 **Commits:** `29f1eb7` (DQN), `ee3c96b` (tests, N2 batch).
-**Results:** `results/baselines/`, `results/cartpole-gate-s{0,1,2}/`, `results/dqn-preview-s0/`.
+**Results:** `results/baselines/`, `results/cartpole-gate-s{0,1,2}/`, `results/dqn-preview-s0/`, `results/ppo-sanity-s{0,1,2}/`, `results/replays/`.
 
 ### Abstract
 
-We fixed the research plan, built the experiment tooling, and finished a vanilla DQN for 2048. The DQN passes the first two validity gates: 42 of 42 interface tests, and CartPole-v1 solved on all 3 seeds (mean return 500 over 100 episodes, against a pass mark of 475). A preliminary 2048 run (1 seed, 500k steps) scored a mean of **2,071** (95% CI 1,950–2,197) on the 200 eval games. That's nearly double random (1,087) but still below greedy (3,085). Two diagnostics shape what comes next. First, the validation score swings far more than measurement noise can explain, so the learned policy itself is unstable. Second, the network barely separates the four moves: the median gap between the best and second-best legal Q-value is 0.12% of the value itself. That weak *action gap* is a plausible cause of the instability, and it's one of the problems afterstate learning is designed to avoid.
+We fixed the research plan, built the experiment tooling, and finished a vanilla DQN for 2048. The DQN passes the first two validity gates: 42 of 42 interface tests, and CartPole-v1 solved on all 3 seeds (mean return 500 over 100 episodes, against a pass mark of 475). A preliminary 2048 run (1 seed, 500k steps) scored a mean of **2,071** (95% CI 1,950–2,197) on the 200 eval games. That's nearly double random (1,087) but still below greedy (3,085). Two diagnostics shape what comes next. First, the validation score swings far more than measurement noise can explain, so the learned policy itself is unstable. Second, the network barely separates the four moves: the median gap between the best and second-best legal Q-value is 0.12% of the value itself. That weak *action gap* is a plausible cause of the instability, and it's one of the problems afterstate learning is designed to avoid. The overnight pipeline check (N1: PPO, 3 seeds × 20M steps) ran end to end without faults; PPO plateaued at a pooled mean of **2,004** (95% CI 1,934–2,076), level with the much shorter DQN preview.
 
 ### 1. Question and hypotheses
 
@@ -119,6 +119,10 @@ Greedy's own interval is about ±225 points wide. The pass rule treats 3,085 as 
 
 The CartPole curves show real learning, not luck. On seed 0, validation return went 190 → 105 → 253 → 403 → 500, with a dip to 336 at 85k steps. The average Q-value rose toward about 75. For a +1-per-step task with γ = 0.99 the ceiling is $1/(1-\gamma) = 100$, so that's the right scale.
 
+<p align="center"><img src="docs/media/cartpole_gate.png" alt="CartPole validation return rising to 500 for three seeds, above the 475 pass line" width="85%"></p>
+
+> **Figure 1.** Validity gate 2. Each seed's validation return over training; large dots mark the checkpoint kept. Every kept checkpoint then scored 500 out of 500 on 100 fresh episodes.
+
 **3.3 DQN preview on 2048** (`results/dqn-preview-s0/`, preliminary: 1 seed, 500k steps)
 
 | Agent | Mean | 95% CI | Median | ≥ 128 | ≥ 256 | ≥ 512 |
@@ -147,7 +151,76 @@ The 350k checkpoint was kept. Its eval mean (2,071) matches its validation mean 
 | Positions with action gap < 5 points | 71% | same positions |
 | Positions where an *illegal* move had the highest Q | 19.7% | same positions |
 
+<p align="center"><img src="docs/media/action_gap.png" alt="Histogram of the DQN's action gap: median 2.2 points against a typical value of 1,908 points" width="85%"></p>
+
+> **Figure 2.** The action gap across 3,452 positions (log scale). The bulk of positions sit between 0.3 and 10 points, about three orders of magnitude below the value being estimated (dashed line).
+
 Training throughput was about 1,500–1,700 env steps/s for a single run, roughly 5× slower than PPO, because DQN takes a gradient step on every env step.
+
+**3.5 Watching the agents play** (`results/replays/`, recorded with `scripts/replay.py`)
+
+Numbers summarize thousands of games; replays show what a single game looks like. Each agent played the same starting board (validation seed 100,000). The games split apart after the first different move, because each new tile lands somewhere else.
+
+<p align="center">
+  <img src="docs/media/four_agents_100000.gif" alt="Random, greedy, PPO and DQN playing 2048 side by side from the same starting board, with each agent's view of the four moves under its board" width="100%">
+</p>
+
+> **Figure 3.** One game per agent from the same start, every 4th move shown. Under each board is the agent's view of the four moves: points available now (greedy), policy probability (PPO), expected future points (DQN). The chosen move is highlighted in blue; illegal moves are greyed out.
+
+| In this game | Final score | Max tile | Moves | How it decides |
+|---|---:|---:|---:|---|
+| Random | 644 | 64 | 84 | Any legal move |
+| Greedy | 2,532 | 256 | 220 | Most points right now; ties broken by empty cells |
+| PPO (N1 seed 1, best checkpoint at 8M steps) | 3,048 | 256 | 248 | Most probable legal move under its policy |
+| DQN (preview, 350k-step checkpoint) | 1,740 | 128 | 178 | Highest legal Q-value |
+
+*One game is an anecdote, not evidence: on the 200 evaluation games PPO seed 1 averages 1,947 and the DQN preview 2,071 (§3.3, §3.6). The replays show **how** the agents play, not which is better.*
+
+<p align="center">
+  <img src="docs/media/dqn_action_gap.gif" alt="Close-up of the DQN agent's board with its four Q-values, which stay within a few points of each other for most moves" width="45%">
+</p>
+
+> **Figure 4.** The action gap, seen move by move (DQN, moves 0–120 of the same game). The four bars are the expected future points for up, right, down and left. For most moves they are nearly the same length: in this game the best and second-best legal moves differ by a median of 2.3 points (83% of moves under 10 points), on values of 1,500–2,700. When one move is clearly better, such as a big merge, the gap opens up (top 10% of moves: over 24 points). Compare §3.4: median 2.2 points over 3,452 positions.
+
+What the replays add to the numbers:
+
+1. **Greedy plays fast and shallow.** It merges whatever scores now, which works until the board clogs. In this game it ran out of moves with its 256 tile on the right edge, not in a corner, walled in by small tiles it couldn't merge.
+2. **PPO's policy is confident.** In 41% of its moves it puts more than 90% probability on a single move (median top probability 82%), even though PPO is trained with an entropy bonus that rewards keeping options open. Confidence is not the same as being right: its validation average stays flat at about 1,900–2,100 for the whole run (§3.6).
+3. **DQN's choices are near coin-flips between similar values.** Figure 4 makes §5's mechanism concrete: with gaps of a few points, small changes to the network flip the chosen move.
+
+Interactive version: the replay viewer artifact (private link, open from claude.ai), with play/pause, a move slider and 3 starting boards. To re-record and re-render:
+
+```bash
+python scripts/replay.py --seed 100000 random greedy results/dqn-preview-s0 results/ppo-sanity-s1
+python scripts/render_replays.py results/replays/{random,greedy,ppo-sanity-s1,dqn-preview-s0}_100000.json \
+    --every 4 --out docs/media/four_agents_100000.gif
+```
+
+**3.6 N1: PPO pipeline check, and Day 1 at a glance** (`results/ppo-sanity-s{0,1,2}/`, `results/batches/n1-ppo-20261118-0217/`)
+
+N1's job was to prove the overnight pipeline works end to end: launcher, keep-awake, 3 parallel runs, validation, checkpointing, evaluation and the batch summary. It did. All 3 runs finished with status *done*, each in about 60 minutes, averaging 5,600 env steps/s per run with 3 in parallel. That's faster than the 4,000 steps/s planned for, so the 20M-step budget fitted the 2-hour cap with room to spare.
+
+| PPO run | Eval mean | 95% CI | Median | ≥ 256 | ≥ 512 | Best checkpoint (val mean) |
+|---|---:|---:|---:|---:|---:|---|
+| seed 0 | 2,093 | 1,963 – 2,227 | 2,024 | 46.5% | 3.0% | 20.0M steps (2,192) |
+| seed 1 | 1,947 | 1,829 – 2,065 | 1,658 | 42.0% | 2.0% | 8.0M steps (2,130) |
+| seed 2 | 1,974 | 1,859 – 2,089 | 1,716 | 42.5% | 1.0% | 16.0M steps (2,126) |
+| **Pooled (600 games)** | **2,004** | **1,934 – 2,076** | | | 2.0% | |
+
+The pass rule (PLAN.md §2) says **no**, as expected: no seed is above 3,085, and the pooled interval sits well below it.
+
+<p align="center"><img src="docs/media/day1_scores.png" alt="Mean evaluation score with 95% intervals for random, PPO, the DQN preview and greedy" width="85%"></p>
+
+> **Figure 5.** Day 1 at a glance: every agent on the same 200 evaluation games. Dots are means, bars 95% bootstrap intervals; hollow dots are PPO's individual seeds. This is the starting line for the rest of the sprint.
+
+<p align="center"><img src="docs/media/day1_learning_curves.png" alt="Validation score against environment steps on a log scale for the DQN preview and three PPO seeds, with greedy and random lines" width="85%"></p>
+
+> **Figure 6.** Learning curves on a log scale of environment steps. The DQN preview climbs quickly but erratically within 500k steps. PPO is already near its plateau at the first checkpoint (2M steps) and stays between about 1,700 and 2,200 for the whole run.
+
+Two observations:
+
+1. **More training didn't help PPO.** Its validation mean across seeds was about 1,880 at 2M steps and about 2,080 at 20M, a small gain for 10× more training. Whatever limits it, more steps of the same algorithm aren't the fix. Possible causes include no action masking during training (invalid moves cost −1 and waste steps), the hyperparameters (all defaults), and the same small-advantage problem DQN shows. N1 was a pipeline check, so none of these is tested here.
+2. **The best validation score overstates the eval score.** For every PPO seed, the best validation mean (2,126–2,192) is higher than the evaluation mean (1,947–2,093), by 100–180 points. Picking the best of 10 noisy checkpoints also picks up favourable noise. The standard error of a 50-game validation mean is about 125 points (§3.4), so this gap is the size you'd expect. The DQN preview showed no gap (2,044 vs 2,071), which is how noise goes: sometimes up, sometimes down. **This is why the plan scores every final agent on separate evaluation games**, and why validation numbers should never be quoted as results.
 
 ### 4. Worked examples
 
@@ -217,7 +290,7 @@ A **dueling architecture** (Wang et al., 2016) targets the same problem from the
 
 ### 7. Next steps
 
-1. **N1 (running):** PPO × 3 seeds, a pipeline check. Results will be added to this entry.
+1. **N1 (done):** PPO × 3 seeds ran end to end in about 60 minutes per run (§3.6). The pipeline is ready for DQN batches.
 2. **N2 (tonight):** vanilla DQN × 4 seeds. This confirms gate 3 and measures the sustained 4-parallel speed that sets the N3/N4 budget.
 3. **Proposed diagnostic:** log the action gap and the fraction of states where the greedy move changed since the last validation. That's cheap and directly tests the §5 hypothesis. To decide before N3.
 4. **N3 (11-20):** the 12-config sweep. Given §5, the target-sync interval (1k vs 10k) is the setting most likely to matter, because slower target updates usually stabilize the policy.
