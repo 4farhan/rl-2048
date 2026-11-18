@@ -37,7 +37,7 @@ schedule, and who writes what. Follow it; change it only with Farhan's agreement
 
 ## Working alongside Codex
 - Codex may work on this repo in a **separate git worktree**, on tasks that don't overlap with Claude's. Before starting, check `git worktree list` and recent branches so you don't edit the same files.
-- Codex reads **`AGENTS.md`**, not this file. **Keep `AGENTS.md` in sync with `CLAUDE.md`**: whenever you change one, make the same change in the other in the same commit.
+- Codex reads **`AGENTS.md`**, not this file. **Keep `AGENTS.md` in sync with `CLAUDE.md`**: edit `CLAUDE.md` only, then run `python scripts/sync_agents.py` and commit both together. `tests/test_agents_sync.py` fails if they drift.
 
 ## Commands
 - Set up: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`

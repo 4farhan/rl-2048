@@ -1,0 +1,40 @@
+{"kind": "train", "env_steps": 5000, "epsilon": 0.51, "steps_per_sec": 3499.3543690505617, "buffer": 5000, "episodes": 177, "loss": 0.027376926938097946, "q_mean": 4.288339234956989, "ep_return_mean": 27.926553672316384}
+{"kind": "val", "env_steps": 5000, "val_mean": 164.4, "is_best": true}
+{"kind": "train", "env_steps": 10000, "epsilon": 0.020000000000000018, "steps_per_sec": 2831.1900114718715, "buffer": 10000, "episodes": 55, "loss": 0.07687325642495416, "q_mean": 12.371089395618439, "ep_return_mean": 91.12727272727273}
+{"kind": "val", "env_steps": 10000, "val_mean": 103.3, "is_best": false}
+{"kind": "train", "env_steps": 15000, "epsilon": 0.020000000000000018, "steps_per_sec": 2812.435775338216, "buffer": 15000, "episodes": 44, "loss": 0.15007959989467637, "q_mean": 21.095269345092774, "ep_return_mean": 112.86363636363636}
+{"kind": "val", "env_steps": 15000, "val_mean": 172.5, "is_best": true}
+{"kind": "train", "env_steps": 20000, "epsilon": 0.020000000000000018, "steps_per_sec": 2793.0333008589378, "buffer": 20000, "episodes": 44, "loss": 0.19677248655138538, "q_mean": 28.7988125705719, "ep_return_mean": 114.68181818181819}
+{"kind": "val", "env_steps": 20000, "val_mean": 53.8, "is_best": false}
+{"kind": "train", "env_steps": 25000, "epsilon": 0.020000000000000018, "steps_per_sec": 2826.017304327095, "buffer": 25000, "episodes": 34, "loss": 0.20124331827787684, "q_mean": 35.38736796836853, "ep_return_mean": 147.3235294117647}
+{"kind": "val", "env_steps": 25000, "val_mean": 297.6, "is_best": true}
+{"kind": "train", "env_steps": 30000, "epsilon": 0.020000000000000018, "steps_per_sec": 2724.7669315491835, "buffer": 30000, "episodes": 41, "loss": 0.18563368658805265, "q_mean": 40.614513265991214, "ep_return_mean": 121.65853658536585}
+{"kind": "val", "env_steps": 30000, "val_mean": 364.9, "is_best": true}
+{"kind": "train", "env_steps": 35000, "epsilon": 0.020000000000000018, "steps_per_sec": 2712.9942396042256, "buffer": 35000, "episodes": 33, "loss": 0.17505886365259066, "q_mean": 44.7579372177124, "ep_return_mean": 148.3939393939394}
+{"kind": "val", "env_steps": 35000, "val_mean": 500.0, "is_best": true}
+{"kind": "train", "env_steps": 40000, "epsilon": 0.020000000000000018, "steps_per_sec": 2599.782861298134, "buffer": 40000, "episodes": 11, "loss": 0.1675423308371566, "q_mean": 49.609452239227295, "ep_return_mean": 457.72727272727275}
+{"kind": "val", "env_steps": 40000, "val_mean": 500.0, "is_best": false}
+{"kind": "train", "env_steps": 45000, "epsilon": 0.020000000000000018, "steps_per_sec": 2511.7820374393846, "buffer": 45000, "episodes": 10, "loss": 0.1524583487088792, "q_mean": 53.91031438140869, "ep_return_mean": 487.7}
+{"kind": "val", "env_steps": 45000, "val_mean": 273.0, "is_best": false}
+{"kind": "train", "env_steps": 50000, "epsilon": 0.020000000000000018, "steps_per_sec": 2794.336745575964, "buffer": 50000, "episodes": 14, "loss": 0.15833707074932754, "q_mean": 58.356619200897214, "ep_return_mean": 344.92857142857144}
+{"kind": "val", "env_steps": 50000, "val_mean": 297.4, "is_best": false}
+{"kind": "train", "env_steps": 55000, "epsilon": 0.020000000000000018, "steps_per_sec": 2800.739497420108, "buffer": 50000, "episodes": 17, "loss": 0.1457212186316028, "q_mean": 62.73406414871216, "ep_return_mean": 309.8235294117647}
+{"kind": "val", "env_steps": 55000, "val_mean": 500.0, "is_best": false}
+{"kind": "train", "env_steps": 60000, "epsilon": 0.020000000000000018, "steps_per_sec": 2648.496859472097, "buffer": 50000, "episodes": 34, "loss": 0.15110099330963567, "q_mean": 65.67934356307984, "ep_return_mean": 148.88235294117646}
+{"kind": "val", "env_steps": 60000, "val_mean": 500.0, "is_best": false}
+{"kind": "train", "env_steps": 65000, "epsilon": 0.020000000000000018, "steps_per_sec": 2592.5474079466685, "buffer": 50000, "episodes": 17, "loss": 0.1590139724268578, "q_mean": 69.583185282135, "ep_return_mean": 294.88235294117646}
+{"kind": "val", "env_steps": 65000, "val_mean": 387.5, "is_best": false}
+{"kind": "train", "env_steps": 70000, "epsilon": 0.020000000000000018, "steps_per_sec": 2625.276901157222, "buffer": 50000, "episodes": 20, "loss": 0.20841727049131878, "q_mean": 74.58447028198242, "ep_return_mean": 240.85}
+{"kind": "val", "env_steps": 70000, "val_mean": 371.6, "is_best": false}
+{"kind": "train", "env_steps": 75000, "epsilon": 0.020000000000000018, "steps_per_sec": 2653.6544415510466, "buffer": 50000, "episodes": 14, "loss": 0.19591664721439592, "q_mean": 78.39488555908203, "ep_return_mean": 364.0}
+{"kind": "val", "env_steps": 75000, "val_mean": 500.0, "is_best": false}
+{"kind": "train", "env_steps": 80000, "epsilon": 0.020000000000000018, "steps_per_sec": 2527.1999907717604, "buffer": 50000, "episodes": 47, "loss": 0.20556374343419448, "q_mean": 81.19580253601075, "ep_return_mean": 109.38297872340425}
+{"kind": "val", "env_steps": 80000, "val_mean": 63.2, "is_best": false}
+{"kind": "train", "env_steps": 85000, "epsilon": 0.020000000000000018, "steps_per_sec": 2718.1247548169913, "buffer": 50000, "episodes": 10, "loss": 0.19627578107863664, "q_mean": 84.12133434143067, "ep_return_mean": 494.1}
+{"kind": "val", "env_steps": 85000, "val_mean": 500.0, "is_best": false}
+{"kind": "train", "env_steps": 90000, "epsilon": 0.020000000000000018, "steps_per_sec": 2600.5311146248782, "buffer": 50000, "episodes": 13, "loss": 0.20805261015403084, "q_mean": 86.63171232147216, "ep_return_mean": 388.46153846153845}
+{"kind": "val", "env_steps": 90000, "val_mean": 500.0, "is_best": false}
+{"kind": "train", "env_steps": 95000, "epsilon": 0.020000000000000018, "steps_per_sec": 2586.542812721686, "buffer": 50000, "episodes": 10, "loss": 0.2145042281562928, "q_mean": 89.39729616851807, "ep_return_mean": 457.9}
+{"kind": "val", "env_steps": 95000, "val_mean": 341.9, "is_best": false}
+{"kind": "train", "env_steps": 100000, "epsilon": 0.020000000000000018, "steps_per_sec": 2577.50830640828, "buffer": 50000, "episodes": 15, "loss": 0.24188262111409567, "q_mean": 92.09019996490478, "ep_return_mean": 352.3333333333333}
+{"kind": "val", "env_steps": 100000, "val_mean": 500.0, "is_best": false}

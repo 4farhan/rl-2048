@@ -1,0 +1,35 @@
+{
+  "config": {
+    "name": "cartpole-gate",
+    "env": "CartPole-v1",
+    "total_env_steps": 100000,
+    "hparams": {
+      "hidden": 256,
+      "lr": 0.001,
+      "gamma": 0.99,
+      "buffer_size": 50000,
+      "batch_size": 64,
+      "target_sync": 500,
+      "learning_starts": 1000,
+      "train_freq": 1,
+      "eps_start": 1.0,
+      "eps_end": 0.02,
+      "eps_decay_frac": 0.1,
+      "log_every": 5000
+    },
+    "val": [
+      10,
+      100000
+    ],
+    "final": [
+      100,
+      0
+    ],
+    "pass_return": 475.0
+  },
+  "seed": 1,
+  "git": {
+    "git_commit": "d3260995bcef09ccca2488a2f556f45cf73596ec",
+    "git_dirty": true
+  }
+}

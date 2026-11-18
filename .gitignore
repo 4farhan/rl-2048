@@ -3,7 +3,14 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .DS_Store
-results/*
+# Results: keep the small, text evidence (configs, metrics, evals, summaries) in git;
+# keep checkpoints, logs and images local.
+results/**
+!results/**/
+!results/**/*.json
+!results/**/*.jsonl
+!results/**/*.md
+results/**/checkpoints/
 !results/.gitkeep
 runs/
 *.pt

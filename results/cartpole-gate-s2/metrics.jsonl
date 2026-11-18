@@ -1,0 +1,40 @@
+{"kind": "train", "env_steps": 5000, "epsilon": 0.51, "steps_per_sec": 3511.438467093746, "buffer": 5000, "episodes": 179, "loss": 0.031428188157897344, "q_mean": 4.246409158334341, "ep_return_mean": 27.743016759776538}
+{"kind": "val", "env_steps": 5000, "val_mean": 157.3, "is_best": true}
+{"kind": "train", "env_steps": 10000, "epsilon": 0.020000000000000018, "steps_per_sec": 2816.3041678453897, "buffer": 10000, "episodes": 47, "loss": 0.09758788742218166, "q_mean": 12.704630205917358, "ep_return_mean": 105.2127659574468}
+{"kind": "val", "env_steps": 10000, "val_mean": 155.3, "is_best": false}
+{"kind": "train", "env_steps": 15000, "epsilon": 0.020000000000000018, "steps_per_sec": 2777.532942833522, "buffer": 15000, "episodes": 36, "loss": 0.17126843201387673, "q_mean": 21.985110779953004, "ep_return_mean": 138.55555555555554}
+{"kind": "val", "env_steps": 15000, "val_mean": 98.6, "is_best": false}
+{"kind": "train", "env_steps": 20000, "epsilon": 0.020000000000000018, "steps_per_sec": 2842.0465829068457, "buffer": 20000, "episodes": 33, "loss": 0.2297441643903032, "q_mean": 30.63785941696167, "ep_return_mean": 148.57575757575756}
+{"kind": "val", "env_steps": 20000, "val_mean": 218.2, "is_best": true}
+{"kind": "train", "env_steps": 25000, "epsilon": 0.020000000000000018, "steps_per_sec": 2774.113506844936, "buffer": 25000, "episodes": 21, "loss": 0.25493793970132245, "q_mean": 38.30065538253784, "ep_return_mean": 242.0952380952381}
+{"kind": "val", "env_steps": 25000, "val_mean": 111.6, "is_best": false}
+{"kind": "train", "env_steps": 30000, "epsilon": 0.020000000000000018, "steps_per_sec": 2800.520468283743, "buffer": 30000, "episodes": 16, "loss": 0.2547206181254238, "q_mean": 44.93722078094483, "ep_return_mean": 304.8125}
+{"kind": "val", "env_steps": 30000, "val_mean": 385.5, "is_best": true}
+{"kind": "train", "env_steps": 35000, "epsilon": 0.020000000000000018, "steps_per_sec": 2737.24432186765, "buffer": 35000, "episodes": 23, "loss": 0.2569338643969037, "q_mean": 50.72472575912476, "ep_return_mean": 206.91304347826087}
+{"kind": "val", "env_steps": 35000, "val_mean": 151.4, "is_best": false}
+{"kind": "train", "env_steps": 40000, "epsilon": 0.020000000000000018, "steps_per_sec": 2724.7882766829885, "buffer": 40000, "episodes": 26, "loss": 0.2435966547537595, "q_mean": 55.50232823410034, "ep_return_mean": 199.0}
+{"kind": "val", "env_steps": 40000, "val_mean": 299.6, "is_best": false}
+{"kind": "train", "env_steps": 45000, "epsilon": 0.020000000000000018, "steps_per_sec": 2579.949629399515, "buffer": 45000, "episodes": 29, "loss": 0.22875266277482734, "q_mean": 59.178967237091065, "ep_return_mean": 180.6551724137931}
+{"kind": "val", "env_steps": 45000, "val_mean": 88.7, "is_best": false}
+{"kind": "train", "env_steps": 50000, "epsilon": 0.020000000000000018, "steps_per_sec": 2816.5921784218503, "buffer": 50000, "episodes": 35, "loss": 0.2014691398809664, "q_mean": 61.753519323730465, "ep_return_mean": 143.02857142857144}
+{"kind": "val", "env_steps": 50000, "val_mean": 131.4, "is_best": false}
+{"kind": "train", "env_steps": 55000, "epsilon": 0.020000000000000018, "steps_per_sec": 2835.245580023603, "buffer": 50000, "episodes": 20, "loss": 0.17632172863390297, "q_mean": 63.97151653366089, "ep_return_mean": 247.05}
+{"kind": "val", "env_steps": 55000, "val_mean": 203.2, "is_best": false}
+{"kind": "train", "env_steps": 60000, "epsilon": 0.020000000000000018, "steps_per_sec": 2761.3782590081223, "buffer": 50000, "episodes": 11, "loss": 0.14084959521945567, "q_mean": 66.65187630233764, "ep_return_mean": 439.0}
+{"kind": "val", "env_steps": 60000, "val_mean": 500.0, "is_best": true}
+{"kind": "train", "env_steps": 65000, "epsilon": 0.020000000000000018, "steps_per_sec": 2600.229137084433, "buffer": 50000, "episodes": 13, "loss": 0.12564471573438496, "q_mean": 69.45397205581665, "ep_return_mean": 401.2307692307692}
+{"kind": "val", "env_steps": 65000, "val_mean": 25.5, "is_best": false}
+{"kind": "train", "env_steps": 70000, "epsilon": 0.020000000000000018, "steps_per_sec": 2785.832056250467, "buffer": 50000, "episodes": 76, "loss": 0.15745707032345235, "q_mean": 73.4980351638794, "ep_return_mean": 66.59210526315789}
+{"kind": "val", "env_steps": 70000, "val_mean": 102.8, "is_best": false}
+{"kind": "train", "env_steps": 75000, "epsilon": 0.020000000000000018, "steps_per_sec": 2746.530903029166, "buffer": 50000, "episodes": 56, "loss": 0.2929671169642359, "q_mean": 77.44935275115967, "ep_return_mean": 88.58928571428571}
+{"kind": "val", "env_steps": 75000, "val_mean": 91.2, "is_best": false}
+{"kind": "train", "env_steps": 80000, "epsilon": 0.020000000000000018, "steps_per_sec": 2692.0962074349836, "buffer": 50000, "episodes": 47, "loss": 0.3871713954887353, "q_mean": 82.404824369812, "ep_return_mean": 107.17021276595744}
+{"kind": "val", "env_steps": 80000, "val_mean": 156.1, "is_best": false}
+{"kind": "train", "env_steps": 85000, "epsilon": 0.020000000000000018, "steps_per_sec": 2726.1406973981207, "buffer": 50000, "episodes": 40, "loss": 0.5124458686063066, "q_mean": 86.77570818328857, "ep_return_mean": 123.375}
+{"kind": "val", "env_steps": 85000, "val_mean": 500.0, "is_best": false}
+{"kind": "train", "env_steps": 90000, "epsilon": 0.020000000000000018, "steps_per_sec": 2598.1767081891926, "buffer": 50000, "episodes": 35, "loss": 0.5522279832295142, "q_mean": 89.46581061096191, "ep_return_mean": 143.6}
+{"kind": "val", "env_steps": 90000, "val_mean": 91.8, "is_best": false}
+{"kind": "train", "env_steps": 95000, "epsilon": 0.020000000000000018, "steps_per_sec": 2756.6690942791993, "buffer": 50000, "episodes": 36, "loss": 0.595311004985217, "q_mean": 91.71917005767823, "ep_return_mean": 137.75}
+{"kind": "val", "env_steps": 95000, "val_mean": 119.4, "is_best": false}
+{"kind": "train", "env_steps": 100000, "epsilon": 0.020000000000000018, "steps_per_sec": 2665.496395735712, "buffer": 50000, "episodes": 34, "loss": 0.6149699821094983, "q_mean": 93.91069564819335, "ep_return_mean": 135.47058823529412}
+{"kind": "val", "env_steps": 100000, "val_mean": 221.0, "is_best": false}
