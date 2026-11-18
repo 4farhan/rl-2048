@@ -1,0 +1,79 @@
+{
+  "name": "n3-sweep",
+  "parallel": 4,
+  "timeout_hours": 2.0,
+  "jobs": [
+    {
+      "config": "configs/n3/dqn-n3-lr1e-4-sync1k-g95.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr1e-4-sync1k-g99.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr1e-4-sync10k-g95.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr1e-4-sync10k-g99.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr3e-4-sync1k-g95.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr3e-4-sync1k-g99.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr3e-4-sync10k-g95.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr3e-4-sync10k-g99.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr1e-3-sync1k-g95.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr1e-3-sync1k-g99.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr1e-3-sync10k-g95.json",
+      "seeds": [
+        0
+      ]
+    },
+    {
+      "config": "configs/n3/dqn-n3-lr1e-3-sync10k-g99.json",
+      "seeds": [
+        0
+      ]
+    }
+  ]
+}

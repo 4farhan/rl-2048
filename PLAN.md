@@ -39,6 +39,9 @@ Passing all three and still missing greedy after the tuning budget = a **real ne
 - **Validation** every 10% of training (50 games). Keep the best checkpoint by validation mean; that checkpoint is
   the one scored on the eval set.
 - Each run records its config, seed, git commit, metrics, and final eval under `results/<run-name>/`.
+- **Sweep runs don't touch the eval seeds.** N3 configs set `"final_eval": false`, so each run stops after validation
+  and writes `val_only.json` instead of `eval.json`; the batch summary shows "held out". Configs are ranked on
+  validation only.
 
 ### Vanilla DQN config
 
@@ -68,6 +71,8 @@ Compute is the bottleneck, not hours. Every night gets a batch.
 - If 4-parallel per-run speed is < ~60% of single-run speed, try 3-parallel on N3 and keep whichever gives more
   total steps; shrink the sweep to fit.
 - Rough estimate before measuring: about 16 runs per night (4 at a time × 4 rounds of 2 h).
+- **Measured on N2 (2026-11-18):** ~1,021 sustained steps/s per run with 4 in parallel (63% of single-run), so the
+  N3/N4 budget is **6.5M steps** (90% × 7,200 s × 1,021 = 6.6M, rounded down). Details: `research_log.md` Entry 3 §3.2.
 - **Overnight: lid open, plugged in.** The launcher uses `caffeinate -i`, which stops idle sleep but **not**
   lid-close sleep.
 

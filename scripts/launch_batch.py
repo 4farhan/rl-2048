@@ -5,7 +5,7 @@
 Each job is `python -m rl2048.runner --config C --seed S --threads 1`, with its stdout+stderr going to
 results/<run-name>/train.log. At most `parallel` jobs run at once (PLAN.md §5: 4 on the MacBook Air).
 
-- Resumable: jobs whose run dir already has eval.json are skipped, so relaunching the same batch after a crash or
+- Resumable: jobs whose run dir already has eval.json (or val_only.json, for sweep runs) are skipped, so relaunching the same batch after a crash or
   Ctrl-C only runs what's missing.
 - Wall-clock cap per job (`timeout_hours`): on timeout the job gets SIGTERM (the runner marks it "timeout"), then
   SIGKILL 60 s later if it's still alive. Then `python -m rl2048.runner --eval-only RUN_DIR` scores the best
@@ -35,7 +35,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from rl2048.runner import EXIT_NO_CHECKPOINT, EXIT_TIMEOUT, now_iso, read_json, results_root, write_json  # noqa: E402
+from rl2048.runner import (EXIT_NO_CHECKPOINT, EXIT_TIMEOUT, VAL_ONLY_NAME, finished_marker,  # noqa: E402
+                           now_iso, read_json, results_root, write_json)
 
 SUSTAINED_WINDOW_S = 3600.0  # PLAN.md §5: throughput = steps/sec over each run's last hour
 GREEDY_MEAN = 3085.0
@@ -235,7 +236,7 @@ def poll_job(job: Job, kill_grace_s: float) -> bool:
                 job.killed = True
             return False
         job.returncode, job.t_train_end = rc, now
-        if rc == 0 and (job.run_dir / "eval.json").exists():
+        if rc == 0 and finished_marker(job.run_dir):
             finish_job(job, "done")
         elif job.term_sent_at is not None or rc == EXIT_TIMEOUT:
             _mark_timeout_status(job)
@@ -291,6 +292,7 @@ def job_row(job: Job) -> dict:
         "sustained_window_s": sus["window_s"],
         "val_best_mean": best.get("val_mean"),
         "val_best_env_steps": best.get("env_steps"),
+        "eval_held_out": (rd / VAL_ONLY_NAME).exists(),
         "eval_mean": ev.get("mean"),
         "eval_median": ev.get("median"),
         "eval_ci95": ev.get("ci95"),
@@ -331,9 +333,12 @@ def render_md(meta: dict, rows: list) -> str:
         ci = "-" if not r["eval_ci95"] else f"[{r['eval_ci95'][0]:.0f}, {r['eval_ci95'][1]:.0f}]"
         val = "-" if r["val_best_mean"] is None else \
             f"{r['val_best_mean']:.0f} @ {r['val_best_env_steps']}"
+        if r.get("eval_held_out"):
+            evcols = "held out | - | - | -"
+        else:
+            evcols = f"{_f(r['eval_mean'])} | {_f(r['eval_median'])} | {ci} | {_f(r['eval_pct_512'], '{:.1f}')}"
         lines.append(f"| {r['run_name']} | {outcome} | {_hms(r['wall_time_s'])} | {_f(r['last_env_steps'])} | {sps} "
-                     f"| {val} | {_f(r['eval_mean'])} | {_f(r['eval_median'])} | {ci} "
-                     f"| {_f(r['eval_pct_512'], '{:.1f}')} |")
+                     f"| {val} | {evcols} |")
     notes = [f"- **{r['run_name']}**: {r['note']}" for r in rows if r["note"]]
     if notes:
         lines += ["", "Notes:", *notes]
@@ -341,7 +346,8 @@ def render_md(meta: dict, rows: list) -> str:
         "",
         f"Sustained steps/s = env steps per wall-clock second over the run's last 60 min (or the whole run if it was "
         f"shorter, as labelled). Eval = best-by-validation checkpoint on seeds 0-199; greedy baseline mean is "
-        f"{GREEDY_MEAN:.0f}. val best = best validation mean @ env steps.",
+        f"{GREEDY_MEAN:.0f}. val best = best validation mean @ env steps. \"held out\" = sweep run (final_eval false): "
+        f"the eval seeds were not played, so choices are made on validation only (PLAN.md §4).",
         "",
     ]
     return "\n".join(lines)
@@ -411,12 +417,13 @@ def main(argv=None) -> int:
     parallel = args.parallel or batch.get("parallel", 4)
     jobs = build_jobs(batch, args.timeout_hours)
     for j in jobs:
-        if (j.run_dir / "eval.json").exists():
-            j.phase, j.outcome, j.note = "skipped", "skipped", "already has eval.json (from an earlier launch)"
+        marker = finished_marker(j.run_dir)
+        if marker:
+            j.phase, j.outcome, j.note = "skipped", "skipped", f"already has {marker.name} (from an earlier launch)"
 
     print(f"Batch {batch['name']}: {len(jobs)} jobs, parallel {parallel}")
     for j in jobs:
-        what = "SKIP (has eval.json)" if j.phase == "skipped" else f"run, cap {j.timeout_s / 3600:g} h"
+        what = "SKIP (already finished)" if j.phase == "skipped" else f"run, cap {j.timeout_s / 3600:g} h"
         cfg = j.config_path.relative_to(REPO_ROOT) if j.config_path.is_relative_to(REPO_ROOT) else j.config_path
         print(f"  {j.run_name:<32} {str(cfg):<32} seed {j.seed:<4} {what}")
     print(LID_REMINDER, flush=True)

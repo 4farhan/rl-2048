@@ -13,6 +13,10 @@ What a run does (PLAN.md §4):
   4. Loads that best checkpoint with the module's `load_policy`, scores it once on the eval seeds (0-199) and
      writes eval.json. status.json = "done".
 
+Sweep runs set `"final_eval": false` in their config: step 4 then writes val_only.json (the kept checkpoint's
+validation result) instead of playing the eval seeds, because PLAN.md §4 never uses the eval seeds for choices.
+Score a chosen config later with `--eval-only --force-eval RUN_DIR`, or better, retrain it on fresh seeds.
+
 If the process gets SIGTERM (the launcher's wall-clock cap), status becomes "timeout" and it exits with code 143;
 the launcher then runs `--eval-only`, which scores whatever best checkpoint exists.
 
@@ -42,8 +46,11 @@ EXIT_NO_CHECKPOINT = 3
 EXIT_TIMEOUT = 143  # 128 + SIGTERM, the shell convention for "killed by SIGTERM"
 
 
+VAL_ONLY_NAME = "val_only.json"   # written instead of eval.json when config["final_eval"] is False
+
+
 class RunExistsError(RuntimeError):
-    """The run dir already has eval.json; pass force=True / --force to redo it."""
+    """The run dir already has eval.json (or val_only.json); pass force=True / --force to redo it."""
 
 
 class NoCheckpointError(RuntimeError):
@@ -52,6 +59,14 @@ class NoCheckpointError(RuntimeError):
 
 class RunTimeout(BaseException):
     """Raised inside the run when SIGTERM arrives. BaseException so an algo's `except Exception` can't swallow it."""
+
+
+def finished_marker(run_dir: Path):
+    """The file that says this run is complete (eval.json, or val_only.json for sweep runs), or None."""
+    for name in ("eval.json", VAL_ONLY_NAME):
+        if (Path(run_dir) / name).exists():
+            return Path(run_dir) / name
+    return None
 
 
 def results_root() -> Path:
@@ -225,12 +240,13 @@ class RunContext:
 def _clear_old_outputs(run_dir: Path) -> None:
     """Remove what a previous attempt left (keeps train.log, which the launcher appends to)."""
     import shutil
-    for name in ("eval.json", "metrics.jsonl", "status.json", "meta.json", "config.json"):
+    for name in ("eval.json", VAL_ONLY_NAME, "metrics.jsonl", "status.json", "meta.json", "config.json"):
         (run_dir / name).unlink(missing_ok=True)
     shutil.rmtree(run_dir / "checkpoints", ignore_errors=True)
 
 
-def _evaluate_best(run_dir: Path, module, config_doc: dict) -> dict:
+def _evaluate_best(run_dir: Path, module, config_doc: dict, force_eval: bool = False) -> dict:
+    """Score the best checkpoint on the eval seeds -> eval.json. Sweep runs (final_eval false) -> val_only.json."""
     from rl2048 import evaluation
     ckpt = run_dir / "checkpoints" / module.CHECKPOINT_NAME
     best_json = run_dir / "checkpoints" / "best.json"
@@ -239,6 +255,12 @@ def _evaluate_best(run_dir: Path, module, config_doc: dict) -> dict:
             f"no best checkpoint in {run_dir / 'checkpoints'}: train() never called ctx.validate(), "
             f"or the run was stopped before the first validation")
     best = read_json(best_json)
+    if config_doc["config"].get("final_eval", True) is False and not force_eval:
+        res = {"held_out": True, "checkpoint_env_steps": best["env_steps"], "checkpoint_val_mean": best["val_mean"],
+               "run_name": config_doc.get("run_name", run_dir.name),
+               "note": "final_eval is false: eval seeds 0-199 not played (sweep run; PLAN.md §4)"}
+        write_json(run_dir / VAL_ONLY_NAME, res)
+        return res
     policy = module.load_policy(ckpt)
     res = evaluation.evaluate_policy(policy, "eval")
     res["checkpoint_env_steps"] = best["env_steps"]
@@ -253,8 +275,9 @@ def run(config: dict, seed: int, run_name: str | None = None, threads: int = 1, 
     """Train one run, evaluate its best checkpoint, return the run dir. Raises on failure (status.json says why)."""
     run_name = run_name or f"{config['name']}-s{seed}"
     run_dir = Path(results_dir or results_root()) / run_name
-    if (run_dir / "eval.json").exists() and not force:
-        raise RunExistsError(f"{run_dir} already has eval.json; use --force to redo it")
+    marker = finished_marker(run_dir)
+    if marker and not force:
+        raise RunExistsError(f"{run_dir} already has {marker.name}; use --force to redo it")
     run_dir.mkdir(parents=True, exist_ok=True)
     _clear_old_outputs(run_dir)
 
@@ -297,8 +320,10 @@ def run(config: dict, seed: int, run_name: str | None = None, threads: int = 1, 
         guard.uninstall()
 
 
-def eval_only(run_dir: Path) -> dict:
+def eval_only(run_dir: Path, force_eval: bool = False) -> dict:
     """Score the existing best checkpoint of `run_dir` on the eval seeds and write eval.json.
+
+    Sweep runs (final_eval false) write val_only.json instead, unless force_eval is set.
 
     The status stays as it was (e.g. "timeout": training was cut short) and gets "evaluated": true.
     """
@@ -306,7 +331,7 @@ def eval_only(run_dir: Path) -> dict:
     config_doc = read_json(run_dir / "config.json")
     module = importlib.import_module(config_doc["config"]["algo_module"])
     try:
-        res = _evaluate_best(run_dir, module, config_doc)
+        res = _evaluate_best(run_dir, module, config_doc, force_eval=force_eval)
     except NoCheckpointError as e:
         status = read_json(run_dir / "status.json").get("status", "unknown") if (run_dir / "status.json").exists() \
             else "unknown"
@@ -330,6 +355,8 @@ def main(argv=None) -> int:
     p.add_argument("--threads", type=int, default=1)
     p.add_argument("--force", action="store_true", help="redo a run that already has eval.json")
     p.add_argument("--eval-only", type=Path, metavar="RUN_DIR", help="score RUN_DIR's best checkpoint and exit")
+    p.add_argument("--force-eval", action="store_true",
+                   help="with --eval-only: play the eval seeds even if the config says final_eval false")
     args = p.parse_args(argv)
 
     for var in THREAD_ENV_VARS:  # before numpy/torch load
@@ -339,15 +366,14 @@ def main(argv=None) -> int:
         try:
             set_threads(args.threads)
             seed_everything(0)
-            res = eval_only(args.eval_only)
+            res = eval_only(args.eval_only, force_eval=args.force_eval)
         except NoCheckpointError as e:
             print(f"[runner] NO CHECKPOINT: {e}", file=sys.stderr)
             return EXIT_NO_CHECKPOINT
         except Exception:
             traceback.print_exc()
             return EXIT_FAILED
-        print(f"[runner] eval-only {args.eval_only}: mean {res['mean']:.0f}, median {res['median']:.0f}, "
-              f"512 reached {res['pct_reached']['512']:.1f}% (checkpoint at {res['checkpoint_env_steps']} steps)")
+        print(f"[runner] eval-only {args.eval_only}: {_describe(res)} (checkpoint at {res['checkpoint_env_steps']} steps)")
         return 0
 
     if args.config is None or args.seed is None:
@@ -369,10 +395,15 @@ def main(argv=None) -> int:
         traceback.print_exc()
         print(f"[runner] {now_iso()} FAILED (see status.json)", file=sys.stderr)
         return EXIT_FAILED
-    res = read_json(run_dir / "eval.json")
-    print(f"[runner] {now_iso()} done {run_dir}: eval mean {res['mean']:.0f}, median {res['median']:.0f}, "
-          f"512 reached {res['pct_reached']['512']:.1f}%", flush=True)
+    res = read_json(finished_marker(run_dir))
+    print(f"[runner] {now_iso()} done {run_dir}: {_describe(res)}", flush=True)
     return 0
+
+
+def _describe(res: dict) -> str:
+    if res.get("held_out"):
+        return f"eval held out (sweep run); best validation mean {res['checkpoint_val_mean']:.0f}"
+    return f"eval mean {res['mean']:.0f}, median {res['median']:.0f}, 512 reached {res['pct_reached']['512']:.1f}%"
 
 
 if __name__ == "__main__":

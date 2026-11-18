@@ -59,3 +59,16 @@ in its first minutes, is too optimistic. The summary's **steps/s (sustained)** c
 second over each run's **last 60 minutes** (or the whole run if it was shorter, labelled "whole run"). Validation time
 is included. N2 measures this with 4 runs in parallel, and that number sets the step budget: 90% of 2 h at that speed
 (PLAN.md §5).
+
+## Sweeps: keep the eval seeds unplayed
+
+A config with `"final_eval": false` (all of `configs/n3/`) skips the final evaluation on seeds 0-199: the run writes
+`val_only.json` (its best validation mean and checkpoint step) instead of `eval.json`, the summary shows "held out",
+and relaunching skips it like a finished run. This enforces PLAN.md §4: the eval seeds are never used to choose a config.
+If a held-out run ever needs scoring, `python -m rl2048.runner --eval-only results/<run> --force-eval` does it, but the
+plan's way is to retrain the chosen config on fresh seeds (N4).
+
+```bash
+python scripts/launch_batch.py configs/batches/n3_sweep.json   # N3: 12 configs x 1 seed, ~5.5-6 h, 4 at a time
+```
+

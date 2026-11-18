@@ -177,6 +177,42 @@ def test_eval_only(fake):
     assert runner.main(["--eval-only", str(run_dir)]) == runner.EXIT_NO_CHECKPOINT
 
 
+def test_sweep_run_holds_out_the_eval_seeds(fake):
+    """final_eval false (N3 sweep): no eval.json, val_only.json marks the run finished (PLAN.md §4)."""
+    cfg = {**make_config("sweep"), "final_eval": False}
+    run_dir = runner.run(cfg, seed=0)
+    assert not (run_dir / "eval.json").exists()
+    vo = json.loads((run_dir / runner.VAL_ONLY_NAME).read_text())
+    assert vo["held_out"] is True and vo["checkpoint_val_mean"] == 300 and vo["checkpoint_env_steps"] == 200
+    assert runner.finished_marker(run_dir).name == runner.VAL_ONLY_NAME
+    with pytest.raises(runner.RunExistsError):
+        runner.run(cfg, seed=0)
+
+    # after a timeout, --eval-only also holds out ...
+    (run_dir / runner.VAL_ONLY_NAME).unlink()
+    runner.set_status(run_dir, "timeout")
+    assert runner.main(["--eval-only", str(run_dir)]) == 0
+    assert (run_dir / runner.VAL_ONLY_NAME).exists() and not (run_dir / "eval.json").exists()
+    # ... unless the eval is asked for explicitly
+    assert runner.main(["--eval-only", str(run_dir), "--force-eval"]) == 0
+    assert json.loads((run_dir / "eval.json").read_text())["mean"] == 300
+
+
+def test_launcher_summary_marks_held_out_runs(fake, tmp_path, capsys):
+    launcher = load_launcher()
+    cfg_path = tmp_path / "sweep.json"
+    cfg_path.write_text(json.dumps({**make_config("sweepcfg"), "final_eval": False}))
+    batch = tmp_path / "batch.json"
+    batch.write_text(json.dumps({"name": "sweep-test", "parallel": 2, "timeout_hours": 1.0,
+                                 "jobs": [{"config": str(cfg_path), "seeds": [0, 1]}]}))
+    assert launcher.main([str(batch)]) == 0
+    md = next((fake["results"] / "batches").glob("sweep-test-*/summary.md")).read_text()
+    assert md.count("| held out |") == 2 and "| done |" in md
+    capsys.readouterr()
+    assert launcher.main([str(batch)]) == 0                      # relaunch: both already finished
+    assert capsys.readouterr().out.count("SKIP (already finished)") == 2
+
+
 # ---------------------------------------------------------------- launcher
 
 def test_sustained_steps_per_sec():
@@ -271,5 +307,5 @@ def test_launcher_runs_jobs_and_handles_timeouts(fake, tmp_path, capsys):
     # relaunch: everything with eval.json is skipped; only the no-checkpoint run is retried
     assert lb.main([str(bpath), "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert out.count("SKIP (has eval.json)") == 4
+    assert out.count("SKIP (already finished)") == 4
     assert "nockpt-s0" in out and "run, cap" in out
