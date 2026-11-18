@@ -1,0 +1,22 @@
+{
+  "name": "ppo-sanity",
+  "algo_module": "rl2048.ppo",
+  "total_env_steps": 30000000,
+  "reward_scale": 0.01,
+  "hparams": {
+    "n_envs": 8,
+    "n_steps": 256,
+    "batch_size": 256,
+    "n_epochs": 4,
+    "lr": 0.0003,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "ent_coef": 0.01,
+    "clip": 0.2,
+    "net_arch": [
+      256,
+      256
+    ]
+  },
+  "notes": "Pipeline sanity check for night N1 (PLAN.md section 6): 3 seeds; landing below greedy is fine. No action masking in training (plain SB3 PPO); eval/validation use legal actions only. Budget measured 2026-11-18 on the M4 Air, 1 torch thread, this exact config: single run 8,370 env steps/s (628,736 steps in 75 s), one 50-game validation about 1-2 s, checkpoint save 0.03 s, so the 10 validations are negligible. 75 min at single-run speed would be about 37.7M steps. But 4 runs in parallel measured only 5,190 steps/s each (62% of single) over 90 s, before any thermal throttling, which puts 36-38M at about 116-121 min, over the 2 h cap. Chose 30M: 60 min single-run, about 96 min at the 4-parallel speed measured, leaving about 20% headroom for throttling. Re-derive from the N2 sustained 4-parallel throughput (90% of 2 h)."
+}

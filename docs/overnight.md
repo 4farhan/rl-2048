@@ -1,0 +1,61 @@
+# Running a batch overnight
+
+## Before you walk away
+
+- [ ] **Plugged in.** The launcher warns loudly if it sees battery power. Don't ignore that warning.
+- [ ] **Lid OPEN.** The launcher runs `caffeinate -i`, which only stops *idle* sleep. Closing the lid still puts the
+      Mac to sleep and pauses every run. Turning the screen brightness down is fine.
+- [ ] **Nothing heavy running alongside.** No other training, builds or big browser sessions. The batch already uses
+      4 cores, and anything extra changes the throughput numbers we compare across nights.
+- [ ] **Leave the Terminal window open.** Closing it stops the batch cleanly, and a relaunch picks up where it left off.
+- [ ] Do a quick `--dry-run` first and check the job list is what you expect.
+
+## Launch
+
+```bash
+source .venv/bin/activate
+python scripts/launch_batch.py configs/batches/n1_ppo.json --dry-run   # check the job list
+python scripts/launch_batch.py configs/batches/n1_ppo.json             # run it
+```
+
+Options: `--parallel N` (default from the batch file, 4), `--timeout-hours H` (per-run cap, default 2).
+
+Each job is `python -m rl2048.runner --config C --seed S --threads 1`. You can run the same thing by hand to debug a
+single run.
+
+## Check progress
+
+- `results/batches/<batch>-<YYYYmmdd-HHMM>/summary.md` is a table of every run (outcome, wall time, env steps,
+  sustained steps/s, best validation mean, eval mean/median/CI/% 512). It's rewritten every time a run starts or
+  finishes. `summary.json` holds the same data.
+- `tail -f results/<run-name>/train.log` shows a run's live stdout/stderr.
+- `cat results/<run-name>/status.json` shows `running` / `done` / `failed` (with the traceback) / `timeout`.
+- `tail -3 results/<run-name>/metrics.jsonl` shows the latest training and validation rows.
+
+## Resume
+
+Run the same command again. Any run whose directory already has `eval.json` is skipped. Everything else (crashed,
+interrupted, or timed out without a checkpoint) starts fresh. To redo a finished run, delete its `eval.json`, or
+use `python -m rl2048.runner ... --force` for a single run.
+
+## What a timeout does
+
+Each run gets a wall-clock cap (`timeout_hours`, 2 h by default; PLAN.md §5). When the cap hits:
+
+1. The launcher sends SIGTERM. The runner marks the run `timeout` and exits. If it's in the middle of saving a
+   checkpoint, it finishes the save first.
+2. If the run is still alive 60 s later, the launcher sends SIGKILL.
+3. The launcher runs `python -m rl2048.runner --eval-only results/<run-name>`, with no cap. This scores the **best
+   checkpoint saved so far** on the eval seeds and writes `eval.json`. The outcome is `timeout+evaluated`.
+4. If the run never got to its first validation, there's no checkpoint. The outcome is `timeout-no-checkpoint`.
+
+A timed-out run trained for fewer env steps than its budget. Check `checkpoint_env_steps` in `eval.json` before
+comparing it with runs that finished.
+
+## Why throughput is "sustained 4-parallel" speed
+
+The MacBook Air has no fan. After a few minutes of full load it throttles, so the speed of a single run, or the speed
+in its first minutes, is too optimistic. The summary's **steps/s (sustained)** column shows env steps per wall-clock
+second over each run's **last 60 minutes** (or the whole run if it was shorter, labelled "whole run"). Validation time
+is included. N2 measures this with 4 runs in parallel, and that number sets the step budget: 90% of 2 h at that speed
+(PLAN.md §5).

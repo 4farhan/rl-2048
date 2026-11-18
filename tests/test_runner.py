@@ -1,0 +1,275 @@
+"""Tests for rl2048/runner.py and scripts/launch_batch.py, using a tiny fake algo module (no real training).
+
+The fake's validation "score" is just a number baked into its policy, and rl2048.evaluation.evaluate_policy is
+replaced by a fake that returns it, so a whole run takes milliseconds plus the torch import.
+"""
+
+import importlib.util
+import json
+import sys
+import textwrap
+from pathlib import Path
+
+import pytest
+
+import rl2048.evaluation as evaluation
+from rl2048 import runner
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+FAKE_NAME = "fake_algo_rl2048"
+
+FAKE_SRC = textwrap.dedent('''
+    import os, signal, time
+    from pathlib import Path
+
+    CHECKPOINT_NAME = "best.txt"
+
+    class FakePolicy:
+        def __init__(self, score):
+            self.score = float(score)
+        def __call__(self, env, board):
+            return 0
+
+    def fake_evaluate_policy(policy, split="eval"):
+        n = 50 if split == "val" else 200
+        m = policy.score
+        return {"n_games": n, "mean": m, "median": m - 10, "std": 0.0, "min": m, "max": m, "ci95": [m - 5, m + 5],
+                "max_tile_counts": {"256": n},
+                "pct_reached": {"128": 100.0, "256": 100.0, "512": 12.5 if split == "eval" else 2.0,
+                                "1024": 0.0, "2048": 0.0},
+                "split": split, "seed_start": 0 if split == "eval" else 100_000,
+                "scores": [int(m)] * n, "max_tiles": [256] * n, "invalid_action_rate": 0.0}
+
+    if os.environ.get("FAKE_ALGO_PATCH_EVAL") == "1":  # subprocess runs: swap in the fake evaluator
+        import rl2048.evaluation as _ev
+        _ev.evaluate_policy = fake_evaluate_policy
+
+    def train(ctx):
+        hp = ctx.config["hparams"]
+        assert ctx.train_seed == 1_000_000 + 1000 * ctx.seed
+        if hp.get("ignore_sigterm"):
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        time.sleep(hp.get("sleep_before", 0))
+        steps = 0
+        for i, v in enumerate(hp["val_means"]):
+            steps += 100
+            ctx.log(steps, loss=1.0 / (i + 1), episode_score=float(v))
+            ctx.validate(FakePolicy(v), steps, lambda p, v=v: Path(p).write_text(str(v)))
+            if i == 0:
+                time.sleep(hp.get("sleep_after_first_val", 0))
+        if hp.get("fail"):
+            raise ValueError("boom from fake train")
+
+    def load_policy(path):
+        return FakePolicy(float(Path(path).read_text()))
+''')
+
+
+@pytest.fixture
+def fake(tmp_path, monkeypatch):
+    """Writes the fake algo module, puts it on sys.path / PYTHONPATH, points results at tmp_path."""
+    mod_dir = tmp_path / "fakemods"
+    mod_dir.mkdir()
+    (mod_dir / f"{FAKE_NAME}.py").write_text(FAKE_SRC)
+    monkeypatch.syspath_prepend(str(mod_dir))
+    sys.modules.pop(FAKE_NAME, None)
+    mod = importlib.import_module(FAKE_NAME)
+    monkeypatch.setattr(evaluation, "evaluate_policy", mod.fake_evaluate_policy)
+    results = tmp_path / "results"
+    monkeypatch.setenv("RL2048_RESULTS_DIR", str(results))
+    monkeypatch.setenv("PYTHONPATH", str(mod_dir))
+    monkeypatch.setenv("FAKE_ALGO_PATCH_EVAL", "1")
+    monkeypatch.setenv("RL2048_NO_CAFFEINATE", "1")
+    yield {"mod": mod, "results": results, "tmp": tmp_path}
+    sys.modules.pop(FAKE_NAME, None)
+
+
+def make_config(name, **hparams):
+    return {"name": name, "algo_module": FAKE_NAME, "total_env_steps": 300, "reward_scale": 0.01,
+            "hparams": {"val_means": [100, 300, 200], **hparams}, "notes": "test"}
+
+
+def read_rows(run_dir):
+    return [json.loads(line) for line in (run_dir / "metrics.jsonl").read_text().splitlines()]
+
+
+def load_launcher():
+    spec = importlib.util.spec_from_file_location("launch_batch", REPO_ROOT / "scripts" / "launch_batch.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# ---------------------------------------------------------------- runner
+
+def test_run_end_to_end_keeps_best_checkpoint(fake):
+    run_dir = runner.run(make_config("fake"), seed=1)
+    assert run_dir == fake["results"] / "fake-s1"
+    for f in ("config.json", "meta.json", "status.json", "metrics.jsonl", "eval.json", "checkpoints/best.txt",
+              "checkpoints/best.json"):
+        assert (run_dir / f).exists(), f
+
+    cfg = json.loads((run_dir / "config.json").read_text())
+    assert cfg["seed"] == 1 and cfg["train_seed"] == 1_001_000 and cfg["run_name"] == "fake-s1"
+    assert cfg["config"]["name"] == "fake"
+    meta = json.loads((run_dir / "meta.json").read_text())
+    assert {"git_commit", "git_dirty", "started_at", "python", "torch", "threads"} <= meta.keys()
+    assert json.loads((run_dir / "status.json").read_text())["status"] == "done"
+
+    rows = read_rows(run_dir)
+    assert all({"kind", "env_steps", "wall_time"} <= r.keys() for r in rows)
+    val = [r for r in rows if r["kind"] == "val"]
+    assert [r["is_best"] for r in val] == [True, True, False]  # 100, 300, 200
+    assert [r["val_mean"] for r in val] == [100, 300, 200]
+    assert all("steps_per_sec" in r and "val_median" in r and "val_pct_512" in r for r in val)
+    assert len([r for r in rows if r["kind"] == "train"]) == 3
+
+    # the checkpoint on disk is the 300 one (2nd validation, 200 env steps), and eval.json scored it
+    assert (run_dir / "checkpoints" / "best.txt").read_text() == "300"
+    assert json.loads((run_dir / "checkpoints" / "best.json").read_text()) == {"env_steps": 200, "val_mean": 300}
+    ev = json.loads((run_dir / "eval.json").read_text())
+    assert ev["mean"] == 300 and ev["split"] == "eval" and ev["n_games"] == 200
+    assert ev["checkpoint_env_steps"] == 200 and ev["run_name"] == "fake-s1"
+
+
+def test_refuses_to_overwrite_unless_forced(fake):
+    cfg = make_config("fake")
+    runner.run(cfg, seed=0)
+    with pytest.raises(runner.RunExistsError):
+        runner.run(cfg, seed=0)
+    path = fake["tmp"] / "cfg.json"
+    path.write_text(json.dumps(cfg))
+    assert runner.main(["--config", str(path), "--seed", "0"]) == runner.EXIT_EXISTS
+    cfg2 = make_config("fake", val_means=[50])
+    run_dir = runner.run(cfg2, seed=0, force=True)
+    assert json.loads((run_dir / "eval.json").read_text())["mean"] == 50
+    assert len(read_rows(run_dir)) == 2  # old metrics were cleared, not appended to
+
+
+def test_no_checkpoint_fails_loudly(fake):
+    with pytest.raises(runner.NoCheckpointError):
+        runner.run(make_config("nockpt", val_means=[]), seed=0)
+    st = json.loads((fake["results"] / "nockpt-s0" / "status.json").read_text())
+    assert st["status"] == "failed" and "no best checkpoint" in st["error"]
+    assert not (fake["results"] / "nockpt-s0" / "eval.json").exists()
+
+
+def test_exception_sets_failed_with_traceback(fake, tmp_path):
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(make_config("bad", fail=True)))
+    assert runner.main(["--config", str(path), "--seed", "0", "--run-name", "badrun"]) == runner.EXIT_FAILED
+    st = json.loads((fake["results"] / "badrun" / "status.json").read_text())
+    assert st["status"] == "failed" and "Traceback" in st["error"] and "boom from fake train" in st["error"]
+
+
+def test_eval_only(fake):
+    run_dir = runner.run(make_config("fake"), seed=2)
+    (run_dir / "eval.json").unlink()
+    runner.set_status(run_dir, "timeout")
+    assert runner.main(["--eval-only", str(run_dir)]) == 0
+    ev = json.loads((run_dir / "eval.json").read_text())
+    assert ev["mean"] == 300 and ev["checkpoint_env_steps"] == 200 and ev["run_name"] == "fake-s2"
+    st = json.loads((run_dir / "status.json").read_text())
+    assert st["status"] == "timeout" and st["evaluated"] is True
+
+    import shutil
+    shutil.rmtree(run_dir / "checkpoints")
+    assert runner.main(["--eval-only", str(run_dir)]) == runner.EXIT_NO_CHECKPOINT
+
+
+# ---------------------------------------------------------------- launcher
+
+def test_sustained_steps_per_sec():
+    lb = load_launcher()
+    # 2 h run, a row every 10 min: 100 steps/s for the first hour, then 40 steps/s
+    rows = []
+    for t in range(0, 7201, 600):
+        steps = 100 * t if t <= 3600 else 360_000 + 40 * (t - 3600)
+        rows.append({"kind": "train", "env_steps": steps, "wall_time": float(t)})
+    out = lb.sustained_steps_per_sec(rows)
+    assert out["window"] == "last 60 min" and out["window_s"] == 3600
+    assert out["steps_per_sec"] == pytest.approx(40.0)
+
+    # anchor = latest row at or before (end - 1 h): rows at 0 and 4000 s, end at 5000 s -> anchor 0
+    out = lb.sustained_steps_per_sec([{"env_steps": 0, "wall_time": 0.0}, {"env_steps": 400, "wall_time": 4000.0},
+                                      {"env_steps": 1000, "wall_time": 5000.0}])
+    assert out["window"] == "last 60 min" and out["steps_per_sec"] == pytest.approx(1000 / 5000)
+
+    # shorter than an hour: whole run, measured from the run start (0 s, 0 steps)
+    out = lb.sustained_steps_per_sec([{"env_steps": 500, "wall_time": 10.0}, {"env_steps": 3000, "wall_time": 30.0}])
+    assert out["window"] == "whole run" and out["steps_per_sec"] == pytest.approx(100.0)
+    assert lb.sustained_steps_per_sec([])["steps_per_sec"] is None
+
+
+def test_n1_batch_file():
+    batch = json.loads((REPO_ROOT / "configs" / "batches" / "n1_ppo.json").read_text())
+    assert batch == {"name": "n1-ppo", "parallel": 4, "timeout_hours": 2.0,
+                     "jobs": [{"config": "configs/ppo_sanity.json", "seeds": [0, 1, 2]}]}
+
+
+def test_launcher_runs_jobs_and_handles_timeouts(fake, tmp_path, capsys):
+    lb = load_launcher()
+    cfgs = {
+        "fast": make_config("fast"),
+        "slow": make_config("slow", val_means=[500, 900], sleep_after_first_val=60),
+        "nockpt": make_config("nockpt", sleep_before=60),
+        "stubborn": make_config("stubborn", val_means=[700, 900], sleep_after_first_val=60, ignore_sigterm=True),
+    }
+    for name, cfg in cfgs.items():
+        (tmp_path / f"{name}.json").write_text(json.dumps(cfg))
+    cap = 0.001  # 3.6 s
+    batch = {"name": "testbatch", "parallel": 2, "timeout_hours": 0.05, "jobs": [
+        {"config": str(tmp_path / "fast.json"), "seeds": [0, 1]},
+        {"config": str(tmp_path / "slow.json"), "seeds": [0], "timeout_hours": cap},
+        {"config": str(tmp_path / "stubborn.json"), "seeds": [0], "timeout_hours": cap},
+        {"config": str(tmp_path / "nockpt.json"), "seeds": [0], "timeout_hours": cap},
+    ]}
+    bpath = tmp_path / "batch.json"
+    bpath.write_text(json.dumps(batch))
+
+    assert lb.main([str(bpath), "--dry-run"]) == 0
+    assert "fast-s1" in capsys.readouterr().out
+    assert not (fake["results"] / "batches").exists()
+
+    assert lb.main([str(bpath), "--kill-grace-s", "0.5", "--poll-s", "0.05"]) == 0
+    out = capsys.readouterr().out
+    assert "LID OPEN" in out
+
+    res = fake["results"]
+    (batch_dir,) = (res / "batches").iterdir()
+    assert batch_dir.name.startswith("testbatch-")
+    summary = json.loads((batch_dir / "summary.json").read_text())
+    runs = {r["run_name"]: r for r in summary["runs"]}
+    assert summary["complete"] is True
+    md = (batch_dir / "summary.md").read_text()
+    assert "fast-s0" in md and "timeout+evaluated" in md
+
+    for n in ("fast-s0", "fast-s1"):
+        r = runs[n]
+        assert r["outcome"] == "done" and r["status"] == "done"
+        assert r["eval_mean"] == 300 and r["eval_median"] == 290 and r["eval_ci95"] == [295, 305]
+        assert r["eval_pct_512"] == 12.5 and r["val_best_mean"] == 300 and r["last_env_steps"] == 300
+        assert r["sustained_window"] == "whole run" and r["sustained_steps_per_sec"] > 0
+        assert "===== launcher: start" in (res / n / "train.log").read_text()
+
+    # SIGTERM -> runner writes "timeout" -> eval-only scores the best checkpoint so far (500 at 100 steps)
+    r = runs["slow-s0"]
+    assert r["outcome"] == "timeout+evaluated" and r["status"] == "timeout"
+    assert r["eval_mean"] == 500 and r["checkpoint_env_steps"] == 100
+    assert "SIGTERM" in json.loads((res / "slow-s0" / "status.json").read_text())["error"]
+
+    # ignores SIGTERM -> SIGKILL after the grace period -> launcher marks timeout -> eval-only still works
+    r = runs["stubborn-s0"]
+    assert r["outcome"] == "timeout+evaluated" and r["status"] == "timeout" and r["eval_mean"] == 700
+    assert "SIGKILL" in json.loads((res / "stubborn-s0" / "status.json").read_text())["error"]
+
+    # timed out before the first validation: nothing to evaluate, recorded as such
+    r = runs["nockpt-s0"]
+    assert r["outcome"] == "timeout-no-checkpoint" and r["eval_mean"] is None
+    assert not (res / "nockpt-s0" / "eval.json").exists()
+
+    # relaunch: everything with eval.json is skipped; only the no-checkpoint run is retried
+    assert lb.main([str(bpath), "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("SKIP (has eval.json)") == 4
+    assert "nockpt-s0" in out and "run, cap" in out
