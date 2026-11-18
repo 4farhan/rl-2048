@@ -82,7 +82,7 @@ Compute is the bottleneck, not hours. Every night gets a batch.
 | Sun 11-22 | Write `rl2048/afterstate.py` | Double DQN + n-step flags in `dqn.py` (on request) | **N5:** Double DQN, 3-step, both, log2 reward (× 3 seeds) |
 | Mon 11-23 | Afterstate learner | Plots for ablations | **N6:** afterstate TD(0) short sweep |
 | Tue 11-24 | Analysis | | **N7:** afterstate TD(0) × 3 seeds |
-| Wed 11-25 | Write up in `research_log.md` | Final plots | — |
+| Wed 11-25 | Review the write-up; answer its questions | Final write-up in `research_log.md`, final plots | — |
 
 **Slip rule:** if gates 1–3 aren't all passed by Friday night, N3 shrinks to 6 configs and the first question is
 answered on N5 at the latest.
@@ -97,7 +97,9 @@ answered on N5 at the latest.
 
 ## 8. Who writes what
 
-- **Farhan:** the replay buffer in `rl2048/dqn.py`, `rl2048/afterstate.py`, and the research-log interpretations.
+- **Farhan:** the replay buffer in `rl2048/dqn.py` and `rl2048/afterstate.py`.
+- **Claude** (changed 2026-11-18, Farhan's call): `research_log.md` entries, in the university lab-report format
+  described at the top of that file, each ending with questions for Farhan.
 - **Farhan + Claude together** (changed 2026-11-18, Farhan's call): the rest of `rl2048/dqn.py` (Q-network,
   target network, TD loss, masked ε-greedy, training loop), built piece by piece, with Claude explaining each piece.
 - **Claude:** experiment runner and overnight launcher, eval harness with bootstrap CIs, plotting, PPO sanity
