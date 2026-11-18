@@ -98,7 +98,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   let timer = null, panels = [];
 
   // Tile colour: the 3D viewer's heat map. Pale yellow (2) -> amber -> orange -> red -> deep red (2048); big tiles glow.
-  const HEAT = [[1, 52, 95, 78], [3, 40, 95, 60], [5, 24, 92, 52], [7, 8, 85, 46], [9, -5, 80, 38], [11, -12, 85, 30]];
+  const HEAT = [[1, 52, 95, 78], [3, 40, 95, 60], [5, 24, 92, 52], [7, 8, 85, 46], [9, 0, 82, 40], [11, -4, 88, 32]];
   const tileStyle = (v) => {
     if (!v) return { bg: '', fg: '', glow: '' };
     const x = Math.min(v, 11);

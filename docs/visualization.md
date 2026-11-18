@@ -28,6 +28,11 @@ Part of §1 was pulled forward on Day 1:
   preview. Fixed the same day: the 3D page set `THREE.ColorManagement.legacyMode = false`, because r147's default
   washed every dark colour out to tan; the 2D page's "Game over" overlay was always visible and dimmed every board;
   narrow screens no longer scroll sideways.
+- **3D board clip (2026-11-18):** `python scripts/capture_3d.py` writes `docs/media/board3d_orbit.gif`, one 360°
+  camera orbit around a finished game's board with no UI. The 3D page has a capture mode (`?capture=N`) that renders
+  the N frames itself; the script reads them through headless Chrome. The game is `CAPTURE_GAME` in
+  `scripts/build_viewers.py`. Same day: lower exposure and glow, and the top of the heat ramp moved from crimson to
+  red, so big tiles read red rather than pink under the lights.
 - **Still open:** MP4 recording. Pages published as artifacts can't save files, so recording needs either a local
   page or the GIF/MP4 renderer. MP4 also needs a working ffmpeg (on 2026-11-18 Homebrew's ffmpeg was broken by an
   x265 upgrade; fix with `brew reinstall ffmpeg`).

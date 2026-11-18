@@ -198,6 +198,9 @@ The full write-ups, with worked examples, limitations and open questions, are in
 
 ## Watch the agents play
 
+<p align="center"><img src="docs/media/board3d_orbit.gif" alt="A 3D 2048 board on a black stage, the camera slowly circling it: cream low tiles, orange 32s and 64s, and a red 1024 tile in the middle of the edge" width="72%"></p>
+<p align="center"><em>The final board of the N2 DQN's best validation game (9,924 points, 1024 tile), in the 3D viewer.</em></p>
+
 Numbers summarize thousands of games; replays show what one game looks like. Every game is recorded move by move
 (`scripts/replay.py`): the board, the move chosen, how the agent rated each option, and where every tile slid.
 

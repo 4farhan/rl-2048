@@ -32,7 +32,7 @@ TITLES = [("dqn-n2", "DQN N2"), ("dqn-preview", "DQN preview"), ("random", "Rand
           ("ppo", "PPO"), ("dqn", "DQN")]
 KIND = {"Q-value: expected future points": "q", "Policy probability": "prob", "Points this move": "points"}
 # (log2 value, hue, saturation, lightness): pale yellow 2 -> amber -> orange -> red -> deep red 2048. Shared with viewers/.
-HEAT = [(1, 52, .95, .78), (3, 40, .95, .60), (5, 24, .92, .52), (7, 8, .85, .46), (9, -5, .80, .38), (11, -12, .85, .30)]
+HEAT = [(1, 52, .95, .78), (3, 40, .95, .60), (5, 24, .92, .52), (7, 8, .85, .46), (9, 0, .82, .40), (11, -4, .88, .32)]
 
 
 def tile_colors(v):
