@@ -22,6 +22,12 @@ Part of §1 was pulled forward on Day 1:
   2048, big tiles glow), chosen 2026-11-18 instead of the original game's colours. An optional "height grows with
   value" toggle (off by default) lets taller tiles mean bigger values. Three.js is loaded at r147 (`three@0.147.0`), the last release with the classic
   OrbitControls script build.
+- **One look everywhere (2026-11-18, after N2):** the 2D viewer, the 3D viewer and the GIFs from
+  `scripts/render_replays.py` now share the same black stage, ember accents and heat-map tile ramp (`HEAT`, defined
+  in each of the three files; keep them in sync). Both viewers include the best N2 DQN (seed 2) next to the Day 1
+  preview. Fixed the same day: the 3D page set `THREE.ColorManagement.legacyMode = false`, because r147's default
+  washed every dark colour out to tan; the 2D page's "Game over" overlay was always visible and dimmed every board;
+  narrow screens no longer scroll sideways.
 - **Still open:** MP4 recording. Pages published as artifacts can't save files, so recording needs either a local
   page or the GIF/MP4 renderer. MP4 also needs a working ffmpeg (on 2026-11-18 Homebrew's ffmpeg was broken by an
   x265 upgrade; fix with `brew reinstall ffmpeg`).

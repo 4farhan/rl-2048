@@ -42,11 +42,11 @@ In reinforcement-learning terms it is a **Markov decision process** (MDP) [2]:
 
 | MDP part | In 2048 | In this repo |
 |---|---|---|
-| State $s$ | the board: 16 cells, each empty or a power of two | 4×4 array of log2 values (0 = empty, 11 = 2048) |
-| Action $a$ | one of 4 slides; only those that change the board are legal | `Game2048Env.legal_actions()` |
+| State $`s`$ | the board: 16 cells, each empty or a power of two | 4×4 array of log2 values (0 = empty, 11 = 2048) |
+| Action $`a`$ | one of 4 slides; only those that change the board are legal | `Game2048Env.legal_actions()` |
 | Transition | the slide is **deterministic**; the new tile is **random** | `Game2048Env.move()` + `_spawn_tile()` |
-| Reward $r$ | points from merges this turn | equal to the game score's increase |
-| Goal | maximize the total score over the game | maximize the expected return $\mathbb{E}\big[\sum_t \gamma^t r_t\big]$ |
+| Reward $`r`$ | points from merges this turn | equal to the game score's increase |
+| Goal | maximize the total score over the game | maximize the expected return $`\mathbb{E}\big[\sum_t \gamma^t r_t\big]`$ |
 
 Every move happens in two halves, and that split matters later:
 
@@ -56,14 +56,14 @@ flowchart LR
     A -- "the game adds a 2 or a 4<br/>(random)" --> S2["Next board s'"]
 ```
 
-**Why it's hard.** There are up to $16^{16} \approx 1.8 \times 10^{19}$ boards, far too many for a table, so the
+**Why it's hard.** There are up to $`16^{16} \approx 1.8 \times 10^{19}`$ boards, far too many for a table, so the
 agent must generalize. Good play means planning for structure (keeping big tiles in a corner, building chains), which
 pays off many moves later. And the randomness means the same move can lead to very different futures.
 
 ### Why "greedy" is a strong baseline
 
 The greedy agent takes the move that scores the most points *right now*, breaking ties by keeping more empty cells.
-In RL terms it acts as if the discount factor were $\gamma = 0$: only the immediate reward counts. That is
+In RL terms it acts as if the discount factor were $`\gamma = 0`$: only the immediate reward counts. That is
 surprisingly effective, because merging early keeps the board open. It triples random play (3,085 vs 1,087). What it
 can't do is plan: it has no reason to keep its biggest tile in a corner, and it can end up walled in by small tiles
 it can't merge (Figure 3 in the research log shows a game ending this way). Beating it means a learned agent
@@ -75,28 +75,28 @@ has to value the *future*, not just the next merge.
 
 ### Value-based: Q-learning and DQN
 
-The **action value** $Q^*(s, a)$ is the expected total future reward from taking move $a$ on board $s$ and playing
+The **action value** $`Q^*(s, a)`$ is the expected total future reward from taking move $`a`$ on board $`s`$ and playing
 well afterwards. It satisfies the **Bellman optimality equation** [2]:
 
-$$
+```math
 Q^*(s, a) \;=\; \mathbb{E}\Big[\, r + \gamma \max_{a'} Q^*(s', a') \;\Big|\; s, a \Big]
-$$
+```
 
-**Q-learning** [3] turns that equation into an update. After each move, nudge $Q(s,a)$ toward the *TD target*
-$y = r + \gamma \max_{a'} Q(s', a')$. **DQN** [4] does this with a neural network and two stabilizers:
+**Q-learning** [3] turns that equation into an update. After each move, nudge $`Q(s,a)`$ toward the *TD target*
+$`y = r + \gamma \max_{a'} Q(s', a')`$. **DQN** [4] does this with a neural network and two stabilizers:
 
 - **Experience replay** [5]: store transitions and train on random mini-batches, so updates aren't dominated by the
   last few correlated moves.
-- **A target network:** compute $y$ with a frozen copy of the network, updated every $N$ steps. Without it, every
+- **A target network:** compute $`y`$ with a frozen copy of the network, updated every $`N`$ steps. Without it, every
   update moves the target it is chasing.
 
 Two choices in this repo are specific to 2048:
 
 1. **Legal-move masking.** An illegal move is never taken, so its Q-value is never trained. The max in the target
    must therefore skip illegal moves:
-   $y = r + \gamma \max_{a' \in \text{legal}(s')} Q_{\text{target}}(s', a')$, and $y = r$ when the game is over.
-   Illegal moves are set to $-\infty$ before the max. Multiplying by 0 instead would let a "0" beat all-negative
-   values. A board with no legal moves would give $0 \times (-\infty) = \text{NaN}$, so it is handled explicitly.
+   $`y = r + \gamma \max_{a' \in \text{legal}(s')} Q_{\text{target}}(s', a')`$, and $`y = r`$ when the game is over.
+   Illegal moves are set to $`-\infty`$ before the max. Multiplying by 0 instead would let a "0" beat all-negative
+   values. A board with no legal moves would give $`0 \times (-\infty) = \text{NaN}`$, so it is handled explicitly.
 2. **One-hot input and Huber loss.** Each cell is 16 on/off inputs (256 in total), so the network sees "8" and "16"
    as different symbols rather than as numbers 3 and 4. Huber loss [6] is quadratic for small errors and linear for
    large ones, so a rare big merge nudges the network instead of jolting it.
@@ -104,7 +104,7 @@ Two choices in this repo are specific to 2048:
 ### Policy-based: PPO
 
 Instead of learning values and acting greedily on them, a **policy-gradient** method learns the probabilities
-$\pi(a \mid s)$ directly, making high-return moves more likely. **PPO** [7] limits how far each update can move the
+$`\pi(a \mid s)`$ directly, making high-return moves more likely. **PPO** [7] limits how far each update can move the
 policy, which makes it a robust default. Here it serves as a pipeline check (via Stable-Baselines3) rather than the
 main subject.
 
@@ -113,9 +113,9 @@ main subject.
 Because the slide is deterministic, an agent can evaluate the **afterstate**, the board after the slide and before
 the random tile, instead of the (board, move) pair:
 
-$$
+```math
 a^* \;=\; \arg\max_{a} \Big[\, r(s,a) + V\big(\text{after}(s,a)\big) \Big]
-$$
+```
 
 The network then never has to learn the slide mechanics, which the code computes exactly. It only learns how good a
 board is before the coin flip. Every move leads to a different afterstate, so moves are compared through the boards
@@ -163,7 +163,9 @@ is a fallback.
 
 <p align="center"><img src="docs/media/action_gap.png" alt="Histogram of the gap between the DQN's best and second-best move: median 2.2 points against a typical value of 1,908 points" width="85%"></p>
 
-## What N2 found (night 1, DQN)
+---
+
+## What N2 found
 
 **Gate 3 passes: DQN clearly beats random, and is now level with greedy.** With 12× the preview's budget (6M steps)
 and 4 seeds, the four agents scored 3,245, 3,382, 3,972 and 3,009. Pooled, that's 3,402, with more games reaching
@@ -197,13 +199,18 @@ The full write-ups, with worked examples, limitations and open questions, are in
 Numbers summarize thousands of games; replays show what one game looks like. Every game is recorded move by move
 (`scripts/replay.py`): the board, the move chosen, how the agent rated each option, and where every tile slid.
 
-- **2D side by side:** all four agents from the same starting board, with a shared move slider and each agent's
-  view of every move. The GIF at the top of this page is a recording of it.
+- **2D side by side:** five agents (random, greedy, PPO, the Day 1 DQN preview and the best N2 DQN) from the same
+  starting board, with a shared move slider and each agent's view of every move. The GIF at the top of this page is
+  a recording of the first four.
 - **3D board:** one agent at a time on a physical-looking tray, with heat-map tiles (pale yellow 2 to deep red
   2048), eased slides, a pop on each merge, a slowly orbiting camera, and arrows sized by how the agent rated
   each move. Watching the DQN, the four arrows are often nearly the same length: the action gap, made visible.
 
-Build both pages locally with `python scripts/build_viewers.py` and open them from `viewers/build/`.
+<p align="center"><img src="docs/media/viewer_2d.png" alt="The 2D replay viewer: five agents' boards side by side with heat-map tiles, each with bars showing how it rated the four moves" width="100%"></p>
+<p align="center"><img src="docs/media/viewer_3d.png" alt="The 3D replay viewer: a dark tray on a black stage with cream-to-orange tiles, an orange arrow on the chosen move, and the agent's ratings in a side panel" width="100%"></p>
+
+Both pages share one look: a black stage, ember accents, and heat-map tiles that get hotter as values grow. Build
+them locally with `python scripts/build_viewers.py` and open them from `viewers/build/`.
 
 ---
 

@@ -24,9 +24,10 @@ h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.5rem
 @media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
 .stage { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line);
   background: linear-gradient(var(--stage-top), var(--stage-bottom)); height: clamp(360px, 62vh, 640px); touch-action: none; }
+@media (max-width: 860px) { .stage { height: min(108vw, 560px); } }   /* after .stage so it wins */
 .stage canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .stage canvas:active { cursor: grabbing; }
-.hud { position: absolute; left: 14px; top: 12px; display: grid; gap: 2px; pointer-events: none; }
+.hud { position: absolute; left: 14px; top: 12px; right: 96px; display: grid; gap: 2px; pointer-events: none; }
 .hud .agent { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; }
 .hud .meta { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .hudscore { position: absolute; right: 14px; top: 10px; text-align: right; pointer-events: none; }
@@ -50,8 +51,8 @@ h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.5rem
 .note { font-size: 0.8rem; color: var(--muted); line-height: 1.5; min-height: 3em; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; background: var(--panel); border: 1px solid var(--line);
   border-radius: 12px; padding: 12px 14px; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.seg button { border: 0; border-radius: 0; background: transparent; padding: 7px 12px; }
+.seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; padding: 7px 12px; white-space: nowrap; flex: 1 0 auto; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 button, select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; min-width: 80px; }
@@ -69,7 +70,7 @@ label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; text-tr
 <div class="wrap">
   <header>
     <h1>2048 Agents in 3D</h1>
-    <p class="lede">Day 1 of the rl-2048 sprint, replayed on a physical board. Pick an agent and a starting board, then press Play.
+    <p class="lede">Games from the rl-2048 sprint, from the baselines to the N2 DQN, replayed on a physical board. Pick an agent and a starting board, then press Play.
       The arrows around the tray show how the agent rated each move; the brightest one is the move it chose.</p>
   </header>
 
@@ -106,7 +107,7 @@ label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; text-tr
 
   <p class="foot">Recorded with <code>scripts/replay.py</code> on validation seeds 100,000–100,002. Every slide and merge is replayed from the tile movements the
     game actually made (<code>rl2048/tile_moves.py</code>, tested against the game rules). DQN values are expected future points; PPO shows policy probabilities;
-    greedy shows the points each move scores now. PPO is N1 seed 1's best checkpoint; the DQN is the 500k-step preview. Tile colours are a heat map: the bigger the tile, the hotter (redder) it gets.</p>
+    greedy shows the points each move scores now. PPO is N1 seed 1's best checkpoint. "DQN preview" is Day 1's 500k-step run; "DQN N2" is N2 seed 2, the best of the four N2 seeds (checkpoint at 5.4M steps). Tile colours are a heat map: the bigger the tile, the hotter (redder) it gets.</p>
 </div>
 
 <script type="application/json" id="replays">__DATA__</script>
@@ -141,6 +142,9 @@ label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; text-tr
   }
 
   // ---------- scene ----------
+  // r147 treats hex/HSL colours as linear by default, which washes dark colours out to grey-tan after sRGB output.
+  // Treat them as sRGB, so the page renders the colours as written.
+  THREE.ColorManagement.legacyMode = false;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -363,7 +367,11 @@ label { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; text-tr
   placeCamera(orbitAngle, 0);
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    // On narrow (portrait) stages, widen the vertical field of view so the tray still fits side to side.
+    const REF = 1.2, base = THREE.MathUtils.degToRad(36) / 2;
+    camera.fov = camera.aspect >= REF ? 36 : THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(base) * REF / camera.aspect));
+    camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(stage);
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);

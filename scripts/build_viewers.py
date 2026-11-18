@@ -2,8 +2,8 @@
 
     python scripts/build_viewers.py            # writes viewers/build/replay2d.html and replay3d.html
 
-The templates in viewers/ hold a __DATA__ placeholder; this fills it with the Day 1 replays
-(4 agents x 3 validation seeds). Open the built files in a browser, or publish them as artifacts.
+The templates in viewers/ hold a __DATA__ placeholder; this fills it with the replays
+(random, greedy, PPO, the Day 1 DQN preview and the best N2 DQN seed; 3 validation seeds each). Open the built files in a browser, or publish them as artifacts.
 """
 
 import json
@@ -14,7 +14,8 @@ AGENTS = {  # replay file prefix -> (title, subtitle, kind of values)
     "random": ("Random", "Baseline: random legal moves", "none"),
     "greedy": ("Greedy", "Baseline: most points right now", "points"),
     "ppo-sanity-s1": ("PPO", "N1 seed 1, best checkpoint (8M steps)", "prob"),
-    "dqn-preview-s0": ("DQN", "Preview: 500k steps, best checkpoint", "q"),
+    "dqn-preview-s0": ("DQN preview", "Day 1 preview: 500k steps, best checkpoint", "q"),
+    "dqn-n2-s2": ("DQN N2", "N2 seed 2: 6M steps, best checkpoint (5.4M)", "q"),
 }
 SEEDS = (100000, 100001, 100002)
 

@@ -25,26 +25,34 @@ from matplotlib.patches import FancyBboxPatch, Rectangle  # noqa: E402
 
 ARROWS = ["↑", "→", "↓", "←"]
 NAMES = ["up", "right", "down", "left"]
-C = {"bg": "#f3f5f8", "panel": "#ffffff", "fg": "#17202e", "muted": "#5c6878", "line": "#dde3ea", "cell": "#e6eaf0",
-     "accent": "#3156d3", "bar": "#cfd8f6", "illegal": "#a3acb9"}
-TITLES = {"random": "Random", "greedy": "Greedy", "ppo": "PPO", "dqn": "DQN"}
+# Same look as the 2D and 3D viewers: black stage, ember accents, heat-map tiles.
+C = {"bg": "#0c0a09", "panel": "#161210", "fg": "#f6efe7", "muted": "#a8998a", "line": "#2e2621", "cell": "#221b17",
+     "accent": "#ff6a2b", "bar": "#4a2a1c", "illegal": "#5d5049", "board": "#100c0a"}
+TITLES = [("dqn-n2", "DQN N2"), ("dqn-preview", "DQN preview"), ("random", "Random"), ("greedy", "Greedy"),
+          ("ppo", "PPO"), ("dqn", "DQN")]
 KIND = {"Q-value: expected future points": "q", "Policy probability": "prob", "Points this move": "points"}
+# (log2 value, hue, saturation, lightness): pale yellow 2 -> amber -> orange -> red -> deep red 2048. Shared with viewers/.
+HEAT = [(1, 52, .95, .78), (3, 40, .95, .60), (5, 24, .92, .52), (7, 8, .85, .46), (9, -5, .80, .38), (11, -12, .85, .30)]
 
 
 def tile_colors(v):
-    """Same cool-to-warm ramp as the web viewer: sky blue -> violet -> magenta by log2 value."""
+    """Heat-map tile colour and text colour for a log2 value (0 = empty)."""
     if not v:
         return C["cell"], C["fg"]
-    t = min(v, 13) / 13
-    hue = (200 + t * 130) / 360            # 200 sky -> 240 blue -> 275 violet -> 330 magenta
-    light, sat = (86 - t * 50) / 100, (55 + t * 25) / 100
-    r, g, b = colorsys.hls_to_rgb(hue, light, sat)
-    return (r, g, b), ("#ffffff" if light < 0.64 else C["fg"])
+    x = min(v, 11)
+    i = 0
+    while i < len(HEAT) - 2 and x > HEAT[i + 1][0]:
+        i += 1
+    (v0, h0, s0, l0), (v1, h1, s1, l1) = HEAT[i], HEAT[i + 1]
+    k = max(0.0, (x - v0) / (v1 - v0))
+    h, sat, light = ((h0 + (h1 - h0) * k) % 360) / 360, s0 + (s1 - s0) * k, l0 + (l1 - l0) * k
+    r, g, b = colorsys.hls_to_rgb(h, light, sat)
+    return (r, g, b), ("#1a100a" if light > 0.5 else "#fff6ee")
 
 
 def title_for(game):
     a = game["agent"]
-    for key, title in TITLES.items():
+    for key, title in TITLES:
         if a.startswith(key):
             return title
     return a
@@ -67,7 +75,7 @@ def draw_panel(ax, game, t):
     ax.text(0.94, 1.53, f"{score:,}", fontsize=13, fontweight="bold", color=C["fg"], va="center", ha="right")
 
     x0, y0, size, gap = 0.06, 0.55, 0.88, 0.018
-    ax.add_patch(FancyBboxPatch((x0, y0), size, size, boxstyle="round,pad=0,rounding_size=0.025", fc=C["line"], ec="none"))
+    ax.add_patch(FancyBboxPatch((x0, y0), size, size, boxstyle="round,pad=0,rounding_size=0.025", fc=C["board"], ec="none"))
     cell = (size - 5 * gap) / 4
     for i, v in enumerate(board):
         r, c = divmod(i, 4)
@@ -79,11 +87,11 @@ def draw_panel(ax, game, t):
             ax.text(cx + cell / 2, cy + cell / 2, label, ha="center", va="center", color=fg, fontweight="bold",
                     fontsize=13 if len(label) <= 2 else 11 if len(label) == 3 else 9)
     if done:
-        ax.add_patch(Rectangle((x0, y0), size, size, fc=C["panel"], alpha=0.8, ec="none"))
+        ax.add_patch(Rectangle((x0, y0), size, size, fc=C["panel"], alpha=0.93, ec="none", zorder=4))   # above tile labels
         f = game["final"]
-        ax.text(0.5, y0 + size / 2 + 0.06, "Game over", ha="center", va="center", fontsize=13, fontweight="bold", color=C["fg"])
+        ax.text(0.5, y0 + size / 2 + 0.06, "Game over", ha="center", va="center", fontsize=13, fontweight="bold", color=C["fg"], zorder=5)
         ax.text(0.5, y0 + size / 2 - 0.06, f"max tile {f['max_tile']} · {f['n_moves']} moves", ha="center",
-                va="center", fontsize=9, color=C["muted"])
+                va="center", fontsize=9, color=C["muted"], zorder=5)
 
     label = game.get("value_label")
     kind = KIND.get(label)
@@ -104,8 +112,9 @@ def draw_panel(ax, game, t):
         ax.add_patch(FancyBboxPatch((0.16, y - 0.025), 0.56, 0.05, boxstyle="round,pad=0,rounding_size=0.025", fc=C["cell"], ec="none"))
         if ok and v is not None:
             w = v if kind == "prob" else max(0.0, v / top)
-            ax.add_patch(FancyBboxPatch((0.16, y - 0.025), 0.56 * min(1.0, w), 0.05, boxstyle="round,pad=0,rounding_size=0.025",
-                                        fc=C["accent"] if chosen else C["bar"], ec="none"))
+            if 0.56 * min(1.0, w) >= 0.05:                    # skip slivers thinner than the rounded end cap
+                ax.add_patch(FancyBboxPatch((0.16, y - 0.025), 0.56 * min(1.0, w), 0.05, boxstyle="round,pad=0,rounding_size=0.025",
+                                            fc=C["accent"] if chosen else C["bar"], ec="none"))
             text = f"{v * 100:.0f}%" if kind == "prob" else f"{v:,.0f}"
         else:
             text = "illegal" if not ok else "–"
@@ -139,7 +148,7 @@ def main():
     fig.patch.set_facecolor(C["bg"])
     fig.subplots_adjust(left=0.02, right=0.98, top=0.88, bottom=0.02, wspace=0.06)
     title = args.title or f"Seed {games[0]['seed']:,}"
-    header = fig.text(0.02, 0.95, "", fontsize=11, color=C["fg"], fontweight="bold", va="center")
+    header = fig.text(0.02, 0.95, "", fontsize=11 if n > 1 else 9, color=C["fg"], fontweight="bold", va="center")
 
     def update(t):
         header.set_text(f"{title}   ·   move {t}")

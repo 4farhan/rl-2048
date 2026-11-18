@@ -77,7 +77,7 @@ The sprint's question (PLAN.md §1) is: **does a vanilla DQN beat the greedy bas
 | Input | One-hot, 16 cells × 16 values = 256 | "4" and "8" are different symbols, not the numbers 2 and 3 |
 | Network | MLP 256 → 256 → 256 → 4, ReLU | Plain baseline architecture |
 | Loss | Huber (δ = 1) on the TD error | A rare big merge nudges the network instead of jolting it |
-| Target | $y = r + \gamma \max_{a' \in \text{legal}(s')} Q_{\text{target}}(s', a')$, or $y = r$ if the game ended | Illegal moves can't win the max; target network copied every 1,000 steps |
+| Target | $`y = r + \gamma \max_{a' \in \text{legal}(s')} Q_{\text{target}}(s', a')`$, or $`y = r`$ if the game ended | Illegal moves can't win the max; target network copied every 1,000 steps |
 | γ, learning rate, batch size | 0.99, 3×10⁻⁴ (Adam), 64 | PLAN.md §4 defaults |
 | Replay buffer | 200k transitions, raw boards stored as uint8 | Farhan's design: about 6 MB instead of about 400 MB |
 | Exploration | ε from 1.0 to 0.05 over the first 20% of steps, legal moves only | |
@@ -117,7 +117,7 @@ Greedy's own interval is about ±225 points wide. The pass rule treats 3,085 as 
 | 2. CartPole | Mean return ≥ 475 over 100 episodes | **Passed**: 3 of 3 seeds, each 500.0 (min 500) | `results/cartpole-gate-s*/result.json` |
 | 3. Beats random on 2048 | Clearly above 1,087 | **Preliminary pass** (1 seed); confirmed on N2 | §3.3 |
 
-The CartPole curves show real learning, not luck. On seed 0, validation return went 190 → 105 → 253 → 403 → 500, with a dip to 336 at 85k steps. The average Q-value rose toward about 75. For a +1-per-step task with γ = 0.99 the ceiling is $1/(1-\gamma) = 100$, so that's the right scale.
+The CartPole curves show real learning, not luck. On seed 0, validation return went 190 → 105 → 253 → 403 → 500, with a dip to 336 at 85k steps. The average Q-value rose toward about 75. For a +1-per-step task with γ = 0.99 the ceiling is $`1/(1-\gamma) = 100`$, so that's the right scale.
 
 <p align="center"><img src="docs/media/cartpole_gate.png" alt="CartPole validation return rising to 500 for three seeds, above the 475 pass line" width="85%"></p>
 
@@ -165,7 +165,7 @@ Numbers summarize thousands of games; replays show what a single game looks like
   <img src="docs/media/four_agents_100000.gif" alt="Random, greedy, PPO and DQN playing 2048 side by side from the same starting board, with each agent's view of the four moves under its board" width="100%">
 </p>
 
-> **Figure 3.** One game per agent from the same start, every 4th move shown. Under each board is the agent's view of the four moves: points available now (greedy), policy probability (PPO), expected future points (DQN). The chosen move is highlighted in blue; illegal moves are greyed out.
+> **Figure 3.** One game per agent from the same start, every 4th move shown. Under each board is the agent's view of the four moves: points available now (greedy), policy probability (PPO), expected future points (DQN). The chosen move is highlighted in orange; illegal moves are greyed out.
 
 | In this game | Final score | Max tile | Moves | How it decides |
 |---|---:|---:|---:|---|
@@ -235,7 +235,7 @@ Two observations:
 
 **4.1 One-hot encoding of a real row.**
 - The top row of the board in 4.2 is `[·, ·, 4, 32]`. In log2 values that's `[0, 0, 2, 5]`.
-- Cell $c$ with value $v$ switches on input $16c + v$, so this row turns on inputs **0, 16, 34, 53** and leaves the other 60 for those four cells at 0.
+- Cell $`c`$ with value $`v`$ switches on input $`16c + v`$, so this row turns on inputs **0, 16, 34, 53** and leaves the other 60 for those four cells at 0.
 - An empty cell still switches on one input (value 0, "empty"), so every board lights exactly 16 of the 256 inputs.
 
 **4.2 A real decision by the preview agent** (eval game seed 0, move 62, score 528)
@@ -260,12 +260,12 @@ Two things stand out:
 
 **4.3 Computing a TD target by hand** (illustrative numbers in the range above)
 
-Suppose the agent moved and scored 8 points, so $r = 8/100 = 0.08$. The target network's Q-values for the next board are `[18.31, 18.36, 18.29, 18.25]`, and "right" is illegal there.
+Suppose the agent moved and scored 8 points, so $`r = 8/100 = 0.08`$. The target network's Q-values for the next board are `[18.31, 18.36, 18.29, 18.25]`, and "right" is illegal there.
 
-- **Correct (mask with −∞):** `[18.31, −∞, 18.29, 18.25]`, max = 18.31, so $y = 0.08 + 0.99 \times 18.31 = 18.207$.
-- **Without masking:** max = 18.36, from an illegal move, so $y = 18.256$. A small error that gets copied into every update that bootstraps from this state.
+- **Correct (mask with −∞):** `[18.31, −∞, 18.29, 18.25]`, max = 18.31, so $`y = 0.08 + 0.99 \times 18.31 = 18.207`$.
+- **Without masking:** max = 18.36, from an illegal move, so $`y = 18.256`$. A small error that gets copied into every update that bootstraps from this state.
 - **Masking by multiplying (`Q × mask`) instead of −∞:** fine here, but if all legal Q-values were negative, say `[−0.4, ·, −0.2, −0.3]`, the zeroed illegal entry (0) would win the max. The interface tests check this case.
-- **Game over (no legal moves):** the masked max is −∞, and $(1 - d) \cdot \max = 0 \times (-\infty)$ is **NaN** in floating point. One NaN poisons the whole network. `td_target` therefore sets the future value to 0 *before* multiplying, giving $y = r$.
+- **Game over (no legal moves):** the masked max is −∞, and $`(1 - d) \cdot \max = 0 \times (-\infty)`$ is **NaN** in floating point. One NaN poisons the whole network. `td_target` therefore sets the future value to 0 *before* multiplying, giving $`y = r`$.
 
 **4.4 Reading a bootstrap CI.**
 - The preview's 200 eval scores have mean 2,071.
@@ -284,10 +284,10 @@ Suppose the agent moved and scored 8 points, so $r = 8/100 = 0.08$. The target n
 - any single "final" checkpoint would be a noisy measure of what DQN can do.
 
 **A likely mechanism: the action gap is tiny.** Each Q-value has to encode the value of the whole future (about 1,900 points) *and* the small difference between moves (about 2 points). The network spends nearly all its capacity on the shared part. Small weight changes from one update can then flip the argmax between moves, and the policy jumps even when the value estimates barely move. Bellemare et al. (2016) describe this pattern: when action gaps are small relative to approximation error, greedy policies become fragile. Two remedies already sit in PLAN.md's phase 2:
-- **Afterstate value learning** (Sutton & Barto, 2018, §6.8; Szubert & Jaśkowski, 2014) compares moves through $\text{points}(s,a) + V(\text{afterstate}(s,a))$. Each move leads to a *different* afterstate, so the differences between moves come from the board contents rather than from a small residual inside one shared output.
+- **Afterstate value learning** (Sutton & Barto, 2018, §6.8; Szubert & Jaśkowski, 2014) compares moves through $`\text{points}(s,a) + V(\text{afterstate}(s,a))`$. Each move leads to a *different* afterstate, so the differences between moves come from the board contents rather than from a small residual inside one shared output.
 - **Double DQN** (van Hasselt et al., 2016) reduces the over-estimation that comes from taking a max over noisy estimates. Noisy maxima matter most exactly when gaps are small.
 
-A **dueling architecture** (Wang et al., 2016) targets the same problem from the network side, by learning $V(s)$ and the per-move advantages separately. It isn't in the plan; it's a candidate if Double DQN doesn't help.
+A **dueling architecture** (Wang et al., 2016) targets the same problem from the network side, by learning $`V(s)`$ and the per-move advantages separately. It isn't in the plan; it's a candidate if Double DQN doesn't help.
 
 ### 6. Limitations
 
@@ -365,7 +365,7 @@ N2 had two planned jobs (PLAN.md §5–6): validity gate 3, and measuring sustai
 - **Seeds:** training seeds 0–3 (training games from 1,000,000 + 1,000 × seed). Validation every 600k steps on seeds 100,000–100,049. Each run's best checkpoint by validation then played eval seeds 0–199 once.
 - **Compute:** `python scripts/launch_batch.py configs/batches/n2_dqn.json`, 4 runs in parallel, one torch thread each, on AC power, lid open, started 03:31 and finished 05:09.
 - **Statistics:** percentile bootstrap, 10,000 resamples (Entry 2 §2.4). The pass rule is `rl2048.evaluation.pass_rule`, run as shown in the reproduce block.
-- **Diagnostics (§3.4):** each kept checkpoint plays validation seeds 100,000–100,019 greedily; we record the gap between the two best legal Q-values, how often an illegal move has the top Q, and the real discounted return from each position ($G_t = \sum_k \gamma^k r_{t+k}$, γ = 0.99, in points) next to the Q-value of the move taken.
+- **Diagnostics (§3.4):** each kept checkpoint plays validation seeds 100,000–100,019 greedily; we record the gap between the two best legal Q-values, how often an illegal move has the top Q, and the real discounted return from each position ($`G_t = \sum_k \gamma^k r_{t+k}`$, γ = 0.99, in points) next to the Q-value of the move taken.
 
 ### 3. Results
 
@@ -476,7 +476,7 @@ Replay files: `results/replays/dqn-n2-s2_100000.json`, `results/replays/dqn-n2-s
 
 **4.2 Is a Q of ~1,100 points plausible?** (Entry 2, question 2)
 - Seed 2 averaged 3,972 points over 304 moves per eval game, about **13 points per move**.
-- With γ = 0.99, an endless stream of 13 points per move is worth $13 / (1 - 0.99) = 1{,}300$ points.
+- With γ = 0.99, an endless stream of 13 points per move is worth $`13 / (1 - 0.99) = 1{,}300`$ points.
 - Games end, though (about 300 moves on average), so the real discounted return is lower: 837 measured.
 - The network says 1,142. That's in the right range, but 36% too high: §3.4's over-estimate.
 
@@ -541,8 +541,9 @@ python scripts/make_figures.py                                                  
 python scripts/replay.py --seed 100000 results/dqn-n2-s2 greedy                 # §3.5 replays
 python scripts/replay.py --seed 100031 results/dqn-n2-s2
 python scripts/render_replays.py results/replays/greedy_100000.json results/replays/dqn-n2-s2_100000.json \
-    --out docs/media/n2_vs_greedy_100000.gif --every 2
-python scripts/render_replays.py results/replays/dqn-n2-s2_100031.json --last 60 --out docs/media/n2_best_game_1024.gif
+    --every 2 --title "Greedy vs DQN N2 · validation game 100,000" --out docs/media/n2_vs_greedy_100000.gif
+python scripts/render_replays.py results/replays/dqn-n2-s2_100031.json --last 60 \
+    --title "DQN N2 · best of 50 games" --out docs/media/n2_best_game_1024.gif
 ```
 The §3.4 diagnostics load each `results/dqn-n2-s*/checkpoints/best.pt` (local only), play validation seeds 100,000–100,019 greedily over legal moves, and compare the chosen move's Q × 100 with the discounted sum of later points (γ = 0.99). The best validation game was found by replaying seeds 100,000–100,049; their mean (3,569.52) matches the checkpoint's recorded validation mean exactly.
 </details>
