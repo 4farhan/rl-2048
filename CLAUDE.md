@@ -4,7 +4,11 @@ Personal research project: training reinforcement learning agents to play 2048.
 Two goals, equally important: **make real research progress** and **deeply learn RL**.
 
 ## Current research question
-Can a learned agent beat the greedy baseline (mean score ~3,090, reaches 512 in ~15% of games), and what does it take?
+**Does a vanilla DQN beat the greedy baseline on 2048?** (Greedy: mean 3,085, reaches 512 in 14.5% of games, seeds 0–199.)
+If not, what closes the gap, starting with afterstate value learning?
+
+The full plan lives in **`PLAN.md`**: success rule, validity gates, seed protocol, DQN config, compute plan,
+schedule, and who writes what. Follow it; change it only with Farhan's agreement.
 
 ## Project layout
 - `rl2048/env.py`: the game as a Gymnasium env. Observations are log2 tile values on a 4x4 board.
