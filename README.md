@@ -150,7 +150,8 @@ checkpoint scored the maximum 500 over 100 fresh episodes.
 <p align="center"><img src="docs/media/cartpole_gate.png" alt="CartPole validation return rising to 500 for three seeds, above the 475 pass line" width="85%"></p>
 
 **It learns 2048 quickly, but unsteadily.** After 500k steps it reached a mean of 2,071, about halfway from random
-to greedy. Its validation score swung between 932 and 2,044. Those swings are about 6.6× the measurement noise, so
+to greedy. Its validation score swung between 932 and 2,044; the largest drop between two checks (831 points) is about
+4.7 standard errors, so
 the policy itself is changing, not the measurement. PPO, trained 40 times longer (20M steps × 3 seeds), climbs fast and then plateaus at about 2,000: below greedy, and level with the 500k-step DQN preview.
 
 <p align="center"><img src="docs/media/day1_learning_curves.png" alt="Validation score vs environment steps for the DQN preview and PPO, with greedy and random reference lines" width="85%"></p>
@@ -177,7 +178,8 @@ yet *reliably* beat it.
 **The problem now is reliability.** The curves rise until about 4M steps and then jump by up to ~1,300 points
 between checkpoints, and the seeds end up almost 1,000 points apart. One clear cause is **over-estimation** [13]:
 taking a max over noisy estimates inflates the training target, and bootstrapping compounds it. Early in training the
-Q-values reached up to ~50× the real return, and they are still 19–40% too high at the end.
+Q-values went far beyond any possible return (one seed's peak, 50,400 points, is 3× the best total score of any N2
+game), and the kept checkpoints still predict 19–40% more than they actually earn.
 
 <p align="center"><img src="docs/media/n2_q_overestimation.png" alt="Mean Q-value in points over training, on a log scale, peaking between 8,000 and 50,000 near 1.2 million steps and settling slightly above the measured return of about 900" width="85%"></p>
 

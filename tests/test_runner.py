@@ -172,8 +172,13 @@ def test_eval_only(fake):
     st = json.loads((run_dir / "status.json").read_text())
     assert st["status"] == "timeout" and st["evaluated"] is True
 
+    # scored once: a second --eval-only refuses unless --force
+    assert runner.main(["--eval-only", str(run_dir)]) == runner.EXIT_EXISTS
+    assert runner.main(["--eval-only", str(run_dir), "--force"]) == 0
+
     import shutil
     shutil.rmtree(run_dir / "checkpoints")
+    (run_dir / "eval.json").unlink()
     assert runner.main(["--eval-only", str(run_dir)]) == runner.EXIT_NO_CHECKPOINT
 
 
@@ -193,9 +198,13 @@ def test_sweep_run_holds_out_the_eval_seeds(fake):
     runner.set_status(run_dir, "timeout")
     assert runner.main(["--eval-only", str(run_dir)]) == 0
     assert (run_dir / runner.VAL_ONLY_NAME).exists() and not (run_dir / "eval.json").exists()
-    # ... unless the eval is asked for explicitly
+    # ... unless the eval is asked for explicitly; eval.json then records that it was forced
     assert runner.main(["--eval-only", str(run_dir), "--force-eval"]) == 0
-    assert json.loads((run_dir / "eval.json").read_text())["mean"] == 300
+    ev = json.loads((run_dir / "eval.json").read_text())
+    assert ev["mean"] == 300 and ev["forced_eval_of_sweep_run"] is True
+    # validation rows keep per-game scores, so checkpoints can be compared game by game
+    val_rows = [r for r in read_rows(run_dir) if r["kind"] == "val"]
+    assert all(len(r["val_scores"]) == 50 for r in val_rows)
 
 
 def test_launcher_summary_marks_held_out_runs(fake, tmp_path, capsys):
@@ -211,6 +220,38 @@ def test_launcher_summary_marks_held_out_runs(fake, tmp_path, capsys):
     capsys.readouterr()
     assert launcher.main([str(batch)]) == 0                      # relaunch: both already finished
     assert capsys.readouterr().out.count("SKIP (already finished)") == 2
+
+    # a forced eval replaces "held out" in the summary
+    assert runner.main(["--eval-only", str(fake["results"] / "sweepcfg-s0"), "--force-eval"]) == 0
+    jobs = launcher.build_jobs(json.loads(batch.read_text()))
+    rows = {r["run_name"]: r for r in map(launcher.job_row, jobs)}
+    assert rows["sweepcfg-s0"]["eval_held_out"] is False and rows["sweepcfg-s0"]["eval_mean"] == 300
+    assert rows["sweepcfg-s1"]["eval_held_out"] is True
+
+
+def test_launcher_refuses_stale_or_live_run_dirs(fake, tmp_path, capsys):
+    launcher = load_launcher()
+    cfg_path = tmp_path / "c.json"
+    cfg_path.write_text(json.dumps(make_config("stale")))
+    batch = tmp_path / "batch.json"
+    batch.write_text(json.dumps({"name": "stale-test", "parallel": 1, "jobs": [{"config": str(cfg_path), "seeds": [0]}]}))
+    assert launcher.main([str(batch)]) == 0
+
+    # the config changed under the same name: the finished run would be silently reused
+    cfg_path.write_text(json.dumps(make_config("stale", val_means=[1, 2])))
+    assert launcher.main([str(batch), "--dry-run"]) == 2
+    assert "different config" in capsys.readouterr().err
+
+    # an unfinished run whose runner is still alive (here: this test process) would be raced
+    import os
+    cfg_path.write_text(json.dumps(make_config("stale")))
+    run_dir = fake["results"] / "stale-s0"
+    (run_dir / "eval.json").unlink()
+    runner.set_status(run_dir, "running")
+    meta = json.loads((run_dir / "meta.json").read_text())
+    (run_dir / "meta.json").write_text(json.dumps({**meta, "pid": os.getpid()}))
+    assert launcher.main([str(batch), "--dry-run"]) == 2
+    assert "still being written" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------- launcher
@@ -267,9 +308,10 @@ def test_launcher_runs_jobs_and_handles_timeouts(fake, tmp_path, capsys):
     assert "fast-s1" in capsys.readouterr().out
     assert not (fake["results"] / "batches").exists()
 
-    assert lb.main([str(bpath), "--kill-grace-s", "0.5", "--poll-s", "0.05"]) == 0
+    # nockpt-s0 fails, so the batch completes but exits 1 (a failed run must not look like success)
+    assert lb.main([str(bpath), "--kill-grace-s", "0.5", "--poll-s", "0.05"]) == 1
     out = capsys.readouterr().out
-    assert "LID OPEN" in out
+    assert "LID OPEN" in out and "1 run(s) failed: nockpt-s0" in out
 
     res = fake["results"]
     (batch_dir,) = (res / "batches").iterdir()
@@ -278,7 +320,7 @@ def test_launcher_runs_jobs_and_handles_timeouts(fake, tmp_path, capsys):
     runs = {r["run_name"]: r for r in summary["runs"]}
     assert summary["complete"] is True
     md = (batch_dir / "summary.md").read_text()
-    assert "fast-s0" in md and "timeout+evaluated" in md
+    assert "fast-s0" in md and "timeout+evaluated" in md and "**1 failed**" in md
 
     for n in ("fast-s0", "fast-s1"):
         r = runs[n]

@@ -33,7 +33,7 @@ Passing all three and still missing greedy after the tuning budget = a **real ne
 |---|---|
 | 0–199 | Final evaluation only; never used for any choice |
 | 100,000–100,049 | Validation: learning curves and checkpoint selection |
-| 1,000,000 + training seed | Training games |
+| 1,000,000 + 1,000 × training seed | Training games (each run's own range; corrected 2026-11-18 to match the code) |
 
 - **Fixed env-step budget per run**, not wall-clock time, so runs are comparable.
 - **Validation** every 10% of training (50 games). Keep the best checkpoint by validation mean; that checkpoint is

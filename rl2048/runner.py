@@ -229,6 +229,7 @@ class RunContext:
             "kind": "val", "env_steps": int(env_steps), "wall_time": round(t, 3),
             "val_mean": res["mean"], "val_median": res["median"], "val_ci95": res["ci95"],
             "val_pct_512": res["pct_reached"]["512"],
+            "val_scores": res.get("scores"),   # per game, in seed order: lets two checkpoints be compared paired
             "steps_per_sec": round(steps_per_sec, 2) if steps_per_sec is not None else None,
             "is_best": is_best,
         })
@@ -263,6 +264,8 @@ def _evaluate_best(run_dir: Path, module, config_doc: dict, force_eval: bool = F
         return res
     policy = module.load_policy(ckpt)
     res = evaluation.evaluate_policy(policy, "eval")
+    if config_doc["config"].get("final_eval", True) is False:
+        res["forced_eval_of_sweep_run"] = True   # a held-out sweep run scored on purpose (--force-eval)
     res["checkpoint_env_steps"] = best["env_steps"]
     res["checkpoint_val_mean"] = best["val_mean"]
     res["run_name"] = config_doc.get("run_name", run_dir.name)
@@ -320,14 +323,17 @@ def run(config: dict, seed: int, run_name: str | None = None, threads: int = 1, 
         guard.uninstall()
 
 
-def eval_only(run_dir: Path, force_eval: bool = False) -> dict:
+def eval_only(run_dir: Path, force_eval: bool = False, overwrite: bool = False) -> dict:
     """Score the existing best checkpoint of `run_dir` on the eval seeds and write eval.json.
 
     Sweep runs (final_eval false) write val_only.json instead, unless force_eval is set.
+    Refuses (RunExistsError) if eval.json already exists, unless overwrite: each agent is scored once (PLAN.md §2).
 
     The status stays as it was (e.g. "timeout": training was cut short) and gets "evaluated": true.
     """
     run_dir = Path(run_dir)
+    if (run_dir / "eval.json").exists() and not overwrite:
+        raise RunExistsError(f"{run_dir} already has eval.json; each agent is scored once (use --force to redo it)")
     config_doc = read_json(run_dir / "config.json")
     module = importlib.import_module(config_doc["config"]["algo_module"])
     try:
@@ -353,7 +359,7 @@ def main(argv=None) -> int:
     p.add_argument("--seed", type=int)
     p.add_argument("--run-name")
     p.add_argument("--threads", type=int, default=1)
-    p.add_argument("--force", action="store_true", help="redo a run that already has eval.json")
+    p.add_argument("--force", action="store_true", help="redo a run (or, with --eval-only, an eval) that already exists")
     p.add_argument("--eval-only", type=Path, metavar="RUN_DIR", help="score RUN_DIR's best checkpoint and exit")
     p.add_argument("--force-eval", action="store_true",
                    help="with --eval-only: play the eval seeds even if the config says final_eval false")
@@ -366,7 +372,10 @@ def main(argv=None) -> int:
         try:
             set_threads(args.threads)
             seed_everything(0)
-            res = eval_only(args.eval_only, force_eval=args.force_eval)
+            res = eval_only(args.eval_only, force_eval=args.force_eval, overwrite=args.force)
+        except RunExistsError as e:
+            print(f"[runner] {e}", file=sys.stderr)
+            return EXIT_EXISTS
         except NoCheckpointError as e:
             print(f"[runner] NO CHECKPOINT: {e}", file=sys.stderr)
             return EXIT_NO_CHECKPOINT

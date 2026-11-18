@@ -107,7 +107,7 @@ The sprint's question (PLAN.md §1) is: **does a vanilla DQN beat the greedy bas
 | Random | 1,087 | 1,016 – 1,160 | 1,070 | 7.5% | 0.0% |
 | Greedy | 3,085 | 2,866 – 3,317 | 2,818 | 58.0% | 14.5% |
 
-Greedy's own interval is about ±225 points wide. The pass rule treats 3,085 as a fixed threshold, so a DQN mean of 3,100 on 3 seeds would technically pass while being statistically indistinguishable from greedy. Worth remembering when reading N4.
+Greedy's own interval is about ±225 points wide. The pass rule treats 3,085 as a fixed threshold and ignores that uncertainty. *(Corrected 2026-11-18: an earlier version said a pooled mean of 3,100 would pass. It wouldn't: its CI of roughly ±130 would contain 3,085, failing the CI condition.)* A correct example: a pooled DQN mean of 3,250 with CI 3,120–3,380 and every seed above 3,085 passes, even though greedy's own interval (2,866–3,317) overlaps it. Worth remembering when reading N4.
 
 **3.2 Validity gates**
 
@@ -144,9 +144,9 @@ The 350k checkpoint was kept. Its eval mean (2,071) matches its validation mean 
 | Measurement | Value | How |
 |---|---|---|
 | Standard error of a 50-game validation mean | ≈ 125 points | eval std 885 / √50 |
-| Largest validation swing (350k → 450k) | 831 points ≈ 6.6 SE | from §3.3 |
-| Mean score, ε = 0 vs ε = 0.05 | 2,044 vs 1,814 | 50 validation games each |
-| Typical predicted value, median max legal Q | 19.08 (≈ 1,908 points) | 3,452 positions, 20 games |
+| Largest validation swing (350k → 450k) | 831 points ≈ 4.7 SE of the difference | SE of a difference of two independent 50-game means ≈ 125 × √2 ≈ 177. *(Corrected 2026-11-18: was "6.6 SE", which divided by one mean's SE.)* Both validations use the same 50 seeds, so the exact paired figure needs per-game scores; those weren't saved for this run (they are from N3 on). |
+| Mean score, ε = 0 vs ε = 0.05 | 2,044 vs 1,814 | 50 validation games each; `checkpoint_val_mean` and `eps05_val_mean` in `diagnostics.json` |
+| Typical predicted value, median max legal Q | 19.08 (≈ 1,908 points) | 3,452 positions, 20 validation games; `results/dqn-preview-s0/diagnostics.json` |
 | **Action gap**, median best − 2nd-best legal Q | **0.022 (≈ 2.2 points)**, 0.12% of the value | same positions |
 | Positions with action gap < 5 points | 71% | same positions |
 | Positions where an *illegal* move had the highest Q | 19.7% | same positions |
@@ -240,6 +240,8 @@ Two observations:
 
 **4.2 A real decision by the preview agent** (eval game seed 0, move 62, score 528)
 
+> **Erratum (2026-11-18, after a review by Codex).** This position comes from an *eval* game. PLAN.md §4 reserves seeds 0–199 for final scoring only, and examining their positions goes beyond that. No choice was made from it, so no result changes, but later entries take worked examples from validation games only, and `scripts/replay.py` now refuses eval seeds unless `--allow-eval-seeds` is passed.
+
 ```
  ·   ·   4  32
  ·   ·   ·  16
@@ -279,7 +281,7 @@ Suppose the agent moved and scored 8 points, so $`r = 8/100 = 0.08`$. The target
 
 **DQN learns on 2048 quickly, but not yet to greedy (H2 and H3 supported, preliminary).** After 500k steps, about 8% of the N2 budget, the agent sits about halfway between random and greedy. It also reached 512 in 2% of games, against greedy's 14.5%. Whether more steps close the gap is exactly what N2 measures.
 
-**The policy is unstable, and measurement noise doesn't explain it.** The validation mean dropped from 2,044 to 1,213 within 100k steps. That's about 6.6 standard errors, far beyond what 50-game noise produces. Exploration doesn't explain the low training scores either: ε = 0.05 costs about 230 points (2,044 → 1,814), yet training games averaged about 1,100. So most of the time, the *current* network plays much worse than the best checkpoint. Two consequences:
+**The policy is unstable, and measurement noise doesn't explain it.** The validation mean dropped from 2,044 to 1,213 within 100k steps. That's about 4.7 standard errors of the difference (treating the two 50-game samples as independent; see the §3.4 table), well beyond what 50-game noise produces. Exploration doesn't explain the low training scores either: ε = 0.05 costs about 230 points (2,044 → 1,814), yet training games averaged about 1,100. So most of the time, the *current* network plays much worse than the best checkpoint. Two consequences:
 - keeping the best checkpoint by validation (PLAN.md §4) is necessary, not a nicety;
 - any single "final" checkpoint would be a noisy measure of what DQN can do.
 
@@ -332,7 +334,7 @@ python scripts/cartpole_gate.py --seeds 0 1 2                       # §3.2, gat
 pytest tests/test_dqn_interface.py                                  # §3.2, gate 1
 python -m rl2048.runner --config configs/dqn_preview.json --seed 0  # §3.3
 ```
-The §3.4 diagnostics are short scripts that load `results/dqn-preview-s0/checkpoints/best.pt` (kept locally, not in git) and play validation seeds 100,000–100,019.
+The §3.4 diagnostics: `python scripts/diagnostics.py results/dqn-preview-s0` (loads the local-only `checkpoints/best.pt`, plays validation seeds 100,000–100,019, writes `results/dqn-preview-s0/diagnostics.json`).
 </details>
 
 ---
@@ -346,7 +348,7 @@ The §3.4 diagnostics are short scripts that load `results/dqn-preview-s0/checkp
 
 ### Abstract
 
-N2 trained the vanilla DQN from Entry 2 on 4 seeds × 6M steps, 4 runs in parallel on the fanless MacBook Air, overnight. **Gate 3 passes clearly**: every seed scored about 3× random. On the 200 eval games, the four best-by-validation checkpoints scored **3,245, 3,382, 3,972 and 3,009** against greedy's 3,085. Pooled over 800 games the mean is **3,402 (95% CI 3,279–3,529)**, entirely above greedy, and 22% of games reach 512 (greedy: 14.5%). The strict pass rule still **fails**, because seed 3 lands just below greedy. That makes the honest summary "level with greedy, probably slightly better, not yet reliably better." Runs kept a steady **~1,020 env steps/s each** (63% of single-run speed), so the N3/N4 budget is **6.5M steps** per run. Two diagnostics point at what to fix next. First, Q-values over-estimated real returns by up to ~50× early in training, and are still 19–40% too high in the kept checkpoints. Second, validation scores swing by ~3 standard errors between checkpoints.
+N2 trained the vanilla DQN from Entry 2 on 4 seeds × 6M steps, 4 runs in parallel on the fanless MacBook Air, overnight. **Gate 3 passes clearly**: every seed scored about 3× random. On the 200 eval games, the four best-by-validation checkpoints scored **3,245, 3,382, 3,972 and 3,009** against greedy's 3,085. Pooled over 800 games the mean is **3,402 (95% CI 3,279–3,529)**, entirely above greedy, and 22% of games reach 512 (greedy: 14.5%). The strict pass rule still **fails**, because seed 3 lands just below greedy. That makes the honest summary "level with greedy, probably slightly better, not yet reliably better." Runs kept a steady **~1,020 env steps/s each** (63% of single-run speed), so the N3/N4 budget is **6.5M steps** per run. Two diagnostics point at what to fix next. First, Q-values were inflated far beyond any real return early in training (seed 0's peak, 50,400 points, is 3× the highest total score of any N2 eval game), and the kept checkpoints still predict 19–40% more than they actually earn. Second, validation scores swing by ~3 standard errors between checkpoints.
 
 ### 1. Question and hypotheses
 
@@ -419,26 +421,27 @@ Seeds 0–2 alone would pass (pooled 3,533, CI 3,387–3,683). That subset is **
 *Figure 9. Validation mean (50 games) every 600k steps. Large dots mark the checkpoint each seed kept.*
 
 - Every seed starts near random while ε is high, then climbs steadily from about 1.8M to 4M steps.
-- After that the curves stop rising cleanly and **jump**: seed 2 went 2,142 → 3,570 → 2,269 across its last three validations. With a per-game standard deviation of about 2,200, a 50-game mean has a standard error of about 316, so a drop of 1,301 is about **2.9 standard errors** of the difference. That's the same instability as Entry 2, at a higher level.
+- After that the curves stop rising cleanly and **jump**: seed 2 went 2,142 → 3,570 → 2,269 across its last three validations. With a per-game standard deviation of about 2,200, a 50-game mean has a standard error of about 316, so a drop of 1,301 is about **2.9 standard errors** of the difference (treating the two validations as independent; they share seeds, and per-game validation scores are only saved from N3 on). That's the same instability as Entry 2, at a higher level.
 - The *final* checkpoint was worse than the kept one in all 4 seeds (3,002, 2,590, 2,269, 2,515), so keeping the best checkpoint again mattered.
 - Eval minus validation for the kept checkpoints: −67, −64, +402, +114 (mean +96). Unlike PPO in Entry 2 §3.6, no selection optimism is visible here; with 50-game validation, it's within noise either way.
 
-**3.4 Diagnostics on the kept checkpoints** (20 validation games each, script in the reproduce block)
+**3.4 Diagnostics on the kept checkpoints** (20 validation games each; `results/dqn-preview-s0/diagnostics.json`, `results/dqn-n2-s*/diagnostics.json`, made by `scripts/diagnostics.py`)
 
 | | Preview (Entry 2) | N2 s0 | N2 s1 | N2 s2 | N2 s3 |
 |---|---:|---:|---:|---:|---:|
-| Median action gap, points | ~2 | 8.2 | 5.3 | 4.8 | 7.7 |
+| Median action gap, points | 2.2 | 8.2 | 5.3 | 4.8 | 7.7 |
 | Gap as % of the value | 0.12% | 0.61% | 0.46% | 0.41% | 0.66% |
 | Positions where an *illegal* move has the top Q | 19.7% | 24.8% | 26.0% | 26.2% | 24.8% |
-| Mean Q of the chosen move, points | | 1,262 | 1,106 | 1,142 | 1,098 |
-| Real discounted return from those positions, points | | 902 | 923 | 837 | 920 |
-| Over-estimate | | +40% | +20% | +36% | +19% |
+| Mean Q of the chosen move, points | 1,930 | 1,262 | 1,106 | 1,142 | 1,098 |
+| Real discounted return from those positions, points | 623 | 902 | 923 | 837 | 920 |
+| Over-estimate | +210% | +40% | +20% | +36% | +19% |
 
 ![Figure 10: Q over-estimation during training](docs/media/n2_q_overestimation.png)
 
-*Figure 10. Mean Q of the replayed actions during training, converted to points, on a log scale. The band is the real discounted return measured for the kept checkpoints.*
+*Figure 10. Mean Q of the replayed actions during training, converted to points, on a log scale. The band is the real discounted return measured for the kept checkpoints only, under greedy play; the curves average over replayed positions from ε-greedy play at every stage of training. So the band is a reference level, not the true value of each point on the curves.*
 
-- **Over-estimation is large and systematic.** Q peaked at 8,200–50,400 points while the true value is about 900. For 3 of 4 seeds the peak came at 1.1–1.2M steps, just as ε reached its floor. It then decayed over the next 2–3M steps but never reached the true value.
+- **Over-estimation is large and systematic.** Q peaked at 8,200–50,400 points. The one comparison that needs no assumptions: seed 0's peak (50,400) is 3× the highest *total* score of any N2 eval game (16,320), and a discounted future score can never exceed what a whole game scores. So that value was impossible under any policy. For the other seeds (peaks 8,200–14,800), the comparison with the kept checkpoints' ~900 (about 9–16×) is indicative only, since it mixes different policies and positions *(reworded 2026-11-18 after review; an earlier version said "up to ~50×")*. For 3 of 4 seeds the peak came at 1.1–1.2M steps, just as ε reached its floor. It then decayed over the next 2–3M steps.
+- **The kept checkpoints still over-estimate**, and the comparison there *is* like-for-like (same checkpoint, same positions): +19% to +40% for N2, and +210% for the Day 1 preview. Longer training shrank the bias without removing it.
 - **H4 is supported, but the gap is still small.** The action gap grew about 4× compared with the preview, but remains under 1% of the value. It doesn't explain the differences *between* seeds: seed 2 had the smallest gap and the best score.
 
 **3.5 Watching N2 play**
@@ -545,5 +548,5 @@ python scripts/render_replays.py results/replays/greedy_100000.json results/repl
 python scripts/render_replays.py results/replays/dqn-n2-s2_100031.json --last 60 \
     --title "DQN N2 · best of 50 games" --out docs/media/n2_best_game_1024.gif
 ```
-The §3.4 diagnostics load each `results/dqn-n2-s*/checkpoints/best.pt` (local only), play validation seeds 100,000–100,019 greedily over legal moves, and compare the chosen move's Q × 100 with the discounted sum of later points (γ = 0.99). The best validation game was found by replaying seeds 100,000–100,049; their mean (3,569.52) matches the checkpoint's recorded validation mean exactly.
+The §3.4 diagnostics: `python scripts/diagnostics.py results/dqn-preview-s0 results/dqn-n2-s{0,1,2,3}`. It loads each local-only `checkpoints/best.pt`, plays validation seeds 100,000–100,019 greedily over legal moves, compares the chosen move's Q × 100 with the discounted sum of later points (γ = 0.99), and writes `results/<run>/diagnostics.json`. The best validation game was found by replaying seeds 100,000–100,049; their mean (3,569.52) matches the checkpoint's recorded validation mean exactly.
 </details>

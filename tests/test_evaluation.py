@@ -1,6 +1,7 @@
 """Tests for the eval harness (rl2048/evaluation.py): bootstrap CIs, summaries, the pass rule, and play()."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -185,7 +186,7 @@ def test_train_seed_base():
 
 # ---------- CLI ----------
 
-def test_compare_cli_reads_eval_json(tmp_path, capsys):
+def _write_fake_runs(tmp_path):
     rng = np.random.default_rng(0)
     dirs = []
     for seed in range(3):
@@ -197,8 +198,45 @@ def test_compare_cli_reads_eval_json(tmp_path, capsys):
         d = tmp_path / f"fake-s{seed}"
         d.mkdir()
         (d / "eval.json").write_text(json.dumps(e))
+        (d / "config.json").write_text(json.dumps({"config": {"name": "fake"}, "seed": seed,
+                                                   "train_seed": ev.train_seed_base(seed)}))
         dirs.append(str(d))
+    return dirs
+
+
+def test_compare_cli_reads_eval_json(tmp_path, capsys):
+    dirs = _write_fake_runs(tmp_path)
     verdict = ev.main(["compare", *dirs])
     out = capsys.readouterr().out
     assert verdict["passed"] is True
     assert "fake-s2" in out and "PASSED: True" in out
+
+
+def test_compare_refuses_invalid_comparisons(tmp_path, capsys):
+    dirs = _write_fake_runs(tmp_path)
+
+    # the same agent three times is not three independent agents
+    v = ev.main(["compare", dirs[0], dirs[0], dirs[0]])
+    assert v["passed"] is False and "more than once" in v["reason"]
+
+    # a copy of one run under another name: same training seed
+    import shutil
+    shutil.copytree(dirs[0], tmp_path / "copy")
+    v = ev.main(["compare", dirs[0], dirs[1], str(tmp_path / "copy")])
+    assert v["passed"] is False and "training seeds repeat" in v["reason"]
+
+    # mixed configs
+    cfg = json.loads((Path(dirs[2]) / "config.json").read_text())
+    (Path(dirs[2]) / "config.json").write_text(json.dumps({**cfg, "config": {"name": "other"}}))
+    v = ev.main(["compare", *dirs])
+    assert v["passed"] is False and "different configs" in v["reason"]
+    (Path(dirs[2]) / "config.json").write_text(json.dumps(cfg))
+
+    # too few games, or the validation split
+    e = json.loads((Path(dirs[1]) / "eval.json").read_text())
+    (Path(dirs[1]) / "eval.json").write_text(json.dumps({**e, "scores": e["scores"][:1]}))
+    v = ev.main(["compare", *dirs])
+    assert v["passed"] is False and "not a full eval-split result" in v["reason"]
+    (Path(dirs[1]) / "eval.json").write_text(json.dumps({**e, "split": "val"}))
+    assert ev.main(["compare", *dirs])["passed"] is False
+    capsys.readouterr()

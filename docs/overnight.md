@@ -72,3 +72,13 @@ plan's way is to retrain the chosen config on fresh seeds (N4).
 python scripts/launch_batch.py configs/batches/n3_sweep.json   # N3: 12 configs x 1 seed, ~5.5-6 h, 4 at a time
 ```
 
+## Exit codes and safety checks
+
+- The launcher exits **0** only if every run finished cleanly (a run that hit the cap and was then evaluated counts as
+  finished). It exits **1** if the batch completed but some run failed (`summary.md` shows "N failed"), **2** if it
+  refused to start, and **130** if it was interrupted.
+- It refuses to start (exit 2) if a finished run was made with a different config than the file now has (rename the
+  config or move the old run), or if an unfinished run's runner process is still alive (stop it first).
+- `python -m rl2048.runner --eval-only RUN_DIR` refuses to overwrite an existing `eval.json` unless `--force`:
+  each agent is scored once.
+

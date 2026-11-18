@@ -1,0 +1,21 @@
+{
+  "run": "dqn-n2-s0",
+  "checkpoint_env_steps": 4800000,
+  "checkpoint_val_mean": 3311.44,
+  "seeds": [
+    100000,
+    100019
+  ],
+  "gamma": 0.99,
+  "reward_scale": 0.01,
+  "positions": 4957,
+  "median_value_points": 1341.49,
+  "median_gap_points": 8.157,
+  "gap_pct_of_value": 0.608,
+  "pct_gap_under_5_points": 27.5,
+  "pct_illegal_top": 24.8,
+  "mean_q_chosen_points": 1261.9,
+  "mean_return_points": 901.7,
+  "overestimate_pct": 39.9,
+  "eps05_val_mean": 2660.3
+}

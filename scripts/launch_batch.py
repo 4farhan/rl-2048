@@ -124,6 +124,40 @@ class Job:
         return (self.t_train_end or time.monotonic()) - self.t_start
 
 
+FAILED_OUTCOMES = ("failed", "timeout-no-checkpoint", "timeout-eval-failed")
+
+
+def _pid_alive(pid) -> bool:
+    try:
+        os.kill(int(pid), 0)
+    except (ProcessLookupError, ValueError, TypeError):
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def check_run_dir(job) -> str | None:
+    """Why `job`'s existing run dir can't be reused or overwritten safely, or None if it can.
+
+    - A finished run (eval.json / val_only.json) must have been made with the same config as the file now,
+      or relaunching would silently keep stale results under a reused name.
+    - An unfinished run whose recorded runner process is still alive (e.g. orphaned by a killed launcher)
+      would race the new worker over the same folder.
+    """
+    saved = _maybe_json(job.run_dir / "config.json")
+    if finished_marker(job.run_dir):
+        if saved and saved.get("config") != read_json(job.config_path):
+            return (f"{job.run_dir} finished with a different config than {job.config_path} has now; "
+                    f"rename the config or move the old run away")
+        return None
+    status = _maybe_json(job.run_dir / "status.json") or {}
+    pid = (_maybe_json(job.run_dir / "meta.json") or {}).get("pid")
+    if status.get("status") == "running" and pid and _pid_alive(pid):
+        return f"{job.run_dir} is still being written by pid {pid}; stop it before relaunching"
+    return None
+
+
 def _resolve_config(path_str: str) -> Path:
     p = Path(path_str)
     if p.is_absolute() or p.exists():
@@ -292,7 +326,7 @@ def job_row(job: Job) -> dict:
         "sustained_window_s": sus["window_s"],
         "val_best_mean": best.get("val_mean"),
         "val_best_env_steps": best.get("env_steps"),
-        "eval_held_out": (rd / VAL_ONLY_NAME).exists(),
+        "eval_held_out": (rd / VAL_ONLY_NAME).exists() and not (rd / "eval.json").exists(),
         "eval_mean": ev.get("mean"),
         "eval_median": ev.get("median"),
         "eval_ci95": ev.get("ci95"),
@@ -321,7 +355,8 @@ def render_md(meta: dict, rows: list) -> str:
         f"- started {meta['started_at']}, updated {meta['updated_at']}",
         f"- parallel {meta['parallel']}, default cap {meta['timeout_hours']:g} h per run, "
         f"power: {meta.get('power') or 'unknown'}",
-        f"- progress: {n_done}/{len(rows)} finished" + (" (batch complete)" if meta.get("complete") else ""),
+        f"- progress: {n_done}/{len(rows)} finished" + (" (batch complete)" if meta.get("complete") else "")
+        + (f", **{n_failed} failed**" if (n_failed := sum(r['outcome'] in FAILED_OUTCOMES for r in rows)) else ""),
         "",
         "| run | outcome | wall | env steps | steps/s (sustained) | val best | eval mean | median | 95% CI | % 512 |",
         "|---|---|---|---|---|---|---|---|---|---|",
@@ -416,6 +451,10 @@ def main(argv=None) -> int:
     batch = read_json(_resolve_config(str(args.batch)))
     parallel = args.parallel or batch.get("parallel", 4)
     jobs = build_jobs(batch, args.timeout_hours)
+    problems = [msg for j in jobs if (msg := check_run_dir(j))]
+    if problems:
+        print("Refusing to launch:\n  " + "\n  ".join(problems), file=sys.stderr)
+        return 2
     for j in jobs:
         marker = finished_marker(j.run_dir)
         if marker:
@@ -490,14 +529,22 @@ def main(argv=None) -> int:
     finally:
         for s, h in old_handlers.items():
             signal.signal(s, h)
-        meta["complete"] = exit_code == 0
+        meta["complete"] = exit_code == 0            # every job ran to an end (not interrupted)
+        failed = [j.run_name for j in jobs if j.outcome in FAILED_OUTCOMES]
+        if exit_code == 0 and failed:
+            exit_code = 1                            # complete, but not all runs succeeded
         md = write_summary(batch_dir, meta, jobs)
         if caf is not None:
             caf.terminate()
     try:
         print("\n" + md)
         print(f"summary: {batch_dir / 'summary.md'}")
-        print("Batch complete." if exit_code == 0 else "Batch stopped early; relaunch the same command to resume.")
+        if exit_code == 0:
+            print("Batch complete.")
+        elif exit_code == 1:
+            print(f"Batch complete, but {len(failed)} run(s) failed: {', '.join(failed)}. See their train.log.")
+        else:
+            print("Batch stopped early; relaunch the same command to resume.")
     except OSError:
         pass
     return exit_code

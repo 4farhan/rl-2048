@@ -233,6 +233,33 @@ def cmd_baselines(results_dir: Path) -> dict:
     return out
 
 
+def comparison_problems(evals) -> list:
+    """Why a list of (run_dir, eval.json) can't get a formal PLAN.md §2 verdict; empty if it can.
+
+    The pass rule assumes independently trained agents of one config (distinct training seeds), each scored once
+    on the full eval set (seeds 0-199). Repeated runs, partial or non-eval splits, or mixed configs break that.
+    """
+    problems = []
+    for d, ev in evals:
+        if ev.get("split") != "eval" or ev.get("seed_start") != EVAL_SEED_START or len(ev.get("scores", [])) != EVAL_N_GAMES:
+            problems.append(f"{d.name}: not a full eval-split result (split {ev.get('split')!r}, "
+                            f"{len(ev.get('scores', []))} games; need {EVAL_N_GAMES} from seed {EVAL_SEED_START})")
+    if len({d.resolve() for d, _ in evals}) != len(evals):
+        problems.append("the same run directory is listed more than once")
+    docs = [(d, json.loads((d / "config.json").read_text()) if (d / "config.json").exists() else None) for d, _ in evals]
+    missing = [d.name for d, doc in docs if doc is None]
+    if missing:
+        problems.append(f"no config.json in {', '.join(missing)}: can't check the agents are independent runs of one config")
+    else:
+        cfgs = [doc["config"] for _, doc in docs]
+        if any(c != cfgs[0] for c in cfgs[1:]):
+            problems.append("the runs use different configs; the pass rule compares seeds of ONE config")
+        seeds = [doc.get("train_seed", doc.get("seed")) for _, doc in docs]
+        if len(set(seeds)) != len(seeds):
+            problems.append(f"training seeds repeat ({seeds}); the agents must be trained independently")
+    return problems
+
+
 def cmd_compare(run_dirs, threshold: float) -> dict:
     evals = []
     for d in run_dirs:
@@ -247,10 +274,12 @@ def cmd_compare(run_dirs, threshold: float) -> dict:
     print(_header())
     for d, ev in evals:
         print(_fmt_row(ev.get("run_name") or d.name, ev))
-    splits = {ev.get("split") for _, ev in evals}
-    if splits != {"eval"}:
-        print(f"\nwarning: runs are not all on the eval split (splits: {sorted(map(str, splits))})")
     verdict = pass_rule([ev["scores"] for _, ev in evals], threshold=threshold)
+    problems = comparison_problems(evals)
+    if problems:
+        verdict["passed"] = False
+        verdict["invalid_comparison"] = problems
+        verdict["reason"] = "invalid comparison: " + "; ".join(problems)
     print(f"\npass rule (PLAN.md §2), threshold {verdict['threshold']:.0f}, {verdict['n_seeds']} seed(s):")
     print("  per-seed means: " + ", ".join(f"{m:.0f}" for m in verdict["per_seed_means"])
           + f"  -> all above: {verdict['all_seeds_above']}")

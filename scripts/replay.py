@@ -110,7 +110,13 @@ def main():
     p.add_argument("agents", nargs="+", help="random, greedy, or a run dir like results/dqn-preview-s0")
     p.add_argument("--seed", type=int, default=100_000, help="game seed (default: first validation seed)")
     p.add_argument("--out-dir", default=str(ROOT / "results" / "replays"))
+    p.add_argument("--allow-eval-seeds", action="store_true",
+                   help="allow seeds 0-199. They are the held-out eval games (PLAN.md §4): use validation seeds instead")
     args = p.parse_args()
+    from rl2048.evaluation import EVAL_N_GAMES, EVAL_SEED_START
+    if EVAL_SEED_START <= args.seed < EVAL_SEED_START + EVAL_N_GAMES and not args.allow_eval_seeds:
+        p.error(f"seed {args.seed} is a held-out eval game (seeds {EVAL_SEED_START}-{EVAL_SEED_START + EVAL_N_GAMES - 1}); "
+                f"replay a validation seed (100,000-100,049) instead, or pass --allow-eval-seeds on purpose")
     torch.set_num_threads(1)
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)

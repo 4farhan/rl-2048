@@ -334,8 +334,12 @@ def fig_n2_q():
     for s, rows in zip(N2_SEEDS, runs):
         ax.plot([r["env_steps"] for r in rows], [r["q_mean"] * 100 for r in rows], color=SEED_SHADES[s], lw=1.5,
                 label=f"seed {s}")
-    ax.axhspan(837, 923, color=SERIES[1], alpha=0.25, lw=0)
-    ax.text(6.0e6, 880, "actual discounted return\nof the kept checkpoints ", ha="right", va="top", color=INK, fontsize=9)
+    diag = [load(RES / f"dqn-n2-s{s}" / "diagnostics.json") for s in N2_SEEDS]   # scripts/diagnostics.py
+    if all(diag):
+        lo, hi = min(d["mean_return_points"] for d in diag), max(d["mean_return_points"] for d in diag)
+        ax.axhspan(lo, hi, color=SERIES[1], alpha=0.25, lw=0)
+        ax.text(6.0e6, (lo + hi) / 2, "real discounted return of\nthe kept checkpoints only ", ha="right", va="top",
+                color=INK, fontsize=9)
     ax.set_yscale("log")
     ax.axvline(1.2e6, color=GRID, lw=6, zorder=0)
     ax.text(1.2e6, 0.03, "  ε reaches 0.05", transform=ax.get_xaxis_transform(), color=MUTED, fontsize=9)
@@ -345,7 +349,7 @@ def fig_n2_q():
     ax.set_xlabel("Environment steps")
     ax.set_ylabel("Mean Q of sampled batch, in points (log scale)")
     ax.set_title("Over-estimation: Q-values balloon, then come back down")
-    ax.text(0, 1.02, "Q × 100 = expected discounted future points. Band: measured on 20 validation games (§3.4).",
+    ax.text(0, 1.02, "Q × 100 = expected discounted future points. Band: kept checkpoints only (a reference level, §3.4).",
             transform=ax.transAxes, color=MUTED, fontsize=9)
     ax.legend(frameon=False, loc="upper right", ncol=4, fontsize=9)
     save(fig, "n2_q_overestimation.png")
