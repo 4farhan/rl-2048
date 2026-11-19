@@ -1,0 +1,7 @@
+{
+  "held_out": true,
+  "checkpoint_env_steps": 5200000,
+  "checkpoint_val_mean": 3661.84,
+  "run_name": "dqn-n3-lr3e-4-sync1k-g99-s0",
+  "note": "final_eval is false: eval seeds 0-199 not played (sweep run; PLAN.md \u00a74)"
+}

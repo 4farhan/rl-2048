@@ -225,7 +225,7 @@ them locally with `python scripts/build_viewers.py` and open them from `viewers/
 |---|---|---|
 | N1 · 11-18 ✅ | PPO × 3 seeds | Does the whole pipeline work end to end? **Yes**; PPO scores 2,004 |
 | N2 · 11-18 ✅ | Vanilla DQN × 4 seeds | Does DQN reliably beat random (gate 3)? **Yes**, and it reaches greedy's level: pooled 3,402, but 1 of 4 seeds below 3,085. The laptop sustains ~1,020 steps/s per run with 4 in parallel, so later runs can have 6.5M steps (proposed) |
-| N3 · 11-20 | 12-config sweep | Which learning rate, target-sync interval and γ work best? |
+| N3 · 11-18 ✅ | 12-config sweep, 1 seed each | Which learning rate, target-sync interval and γ work best? **γ 0.99 beats 0.95 in all 6 pairs; lr 3e-4 is best; target sync doesn't change the score** (a 10k sync does stop Q blowing up early). Top 2: lr 3e-4, γ 0.99, sync 10k or 1k. ([Entry 4](research_log.md), [ranking](docs/media/n3_ranking.png)) |
 | N4 · 11-21 | Top 2 configs × 3 seeds | **Does vanilla DQN beat greedy?** |
 | N5 · 11-22 | Double DQN, 3-step returns, log reward | Which single change helps most? |
 | N6–N7 | Afterstate TD(0) | Does learning afterstate values close the gap? |

@@ -1,0 +1,27 @@
+{
+  "config": {
+    "name": "dqn-n3-lr1e-3-sync1k-g95",
+    "algo_module": "rl2048.dqn",
+    "total_env_steps": 6500000,
+    "reward_scale": 0.01,
+    "hparams": {
+      "hidden": 256,
+      "lr": 0.001,
+      "gamma": 0.95,
+      "buffer_size": 200000,
+      "batch_size": 64,
+      "target_sync": 1000,
+      "learning_starts": 5000,
+      "train_freq": 1,
+      "eps_start": 1.0,
+      "eps_end": 0.05,
+      "eps_decay_frac": 0.2,
+      "log_every": 5000
+    },
+    "notes": "N3 sweep (PLAN.md \u00a74/\u00a76): lr 1e-3, target sync 1,000, gamma 0.95. 1 training seed, ranked on validation only; final_eval false keeps eval seeds 0-199 unplayed. Budget 6.5M = 90% of 2 h at N2's sustained 4-parallel speed (~1,021 steps/s), research_log.md Entry 3 \u00a73.2.",
+    "final_eval": false
+  },
+  "seed": 0,
+  "train_seed": 1000000,
+  "run_name": "dqn-n3-lr1e-3-sync1k-g95-s0"
+}

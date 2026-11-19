@@ -1,0 +1,9 @@
+{
+  "status": "timeout",
+  "updated_at": "2026-11-18T17:02:25-05:00",
+  "phase": "train",
+  "started_at": "2026-11-18T14:43:40-05:00",
+  "error": "SIGTERM (wall-clock cap); run --eval-only to score the best checkpoint",
+  "evaluated": true,
+  "evaluated_at": "2026-11-18T17:02:25-05:00"
+}

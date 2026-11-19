@@ -42,6 +42,12 @@ Passing all three and still missing greedy after the tuning budget = a **real ne
 - **Sweep runs don't touch the eval seeds.** N3 configs set `"final_eval": false`, so each run stops after validation
   and writes `val_only.json` instead of `eval.json`; the batch summary shows "held out". Configs are ranked on
   validation only.
+- **N3 ranking rule** (agreed 2026-11-18, before any N3 validation scores were looked at): rank configs by the
+  **mean of their last 3 validation means at or before 5.2M env steps**, i.e. the checks at 3.9M, 4.55M and 5.2M.
+  Why: the best of ~10 noisy 50-game validations favours lucky, jumpy configs (N2's swung ~1,300 points), and the
+  runs hit the 2 h cap short of 6.5M on battery (round 1 at ~6.2M, round 2 at ~5.6M), so 5.2M is the last check every
+  config reaches. (First set at 5.85M; moved to 5.2M when round 2 stopped short of it, before any scores were seen.)
+  Ties within noise are reported as ties, using the per-game `val_scores`. The top 2 go to N4.
 
 ### Vanilla DQN config
 

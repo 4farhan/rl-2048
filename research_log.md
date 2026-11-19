@@ -550,3 +550,176 @@ python scripts/render_replays.py results/replays/dqn-n2-s2_100031.json --last 60
 ```
 The §3.4 diagnostics: `python scripts/diagnostics.py results/dqn-preview-s0 results/dqn-n2-s{0,1,2,3}`. It loads each local-only `checkpoints/best.pt`, plays validation seeds 100,000–100,019 greedily over legal moves, compares the chosen move's Q × 100 with the discounted sum of later points (γ = 0.99), and writes `results/<run>/diagnostics.json`. The best validation game was found by replaying seeds 100,000–100,049; their mean (3,569.52) matches the checkpoint's recorded validation mean exactly.
 </details>
+
+---
+
+## 2026-11-18 · Entry 4: N3, a 12-config sweep. γ matters, target sync doesn't (for score), and N2's config was already near the top
+
+**Status:** preliminary. **1 training seed per config**, ranked on validation only; the eval seeds were not played. N4 (top 2 × 3 fresh seeds) is the formal test.
+**Authors:** Claude, with Farhan (launched the batch, chose the ranking rule).
+**Batch:** `results/batches/n3-sweep-20261118-1443/` (`configs/batches/n3_sweep.json`, configs `configs/n3/*.json`).
+**Results:** `results/dqn-n3-*-s0/` (config, metrics with per-game validation scores, `val_only.json`, `diagnostics.json`); ranking in `results/batches/n3-sweep-20261118-1443/ranking.{md,json}`, made by `scripts/n3_report.py`.
+
+### Abstract
+
+N3 trained the vanilla DQN with 12 settings: learning rate {1e-4, 3e-4, 1e-3} × target-network sync {1k, 10k steps} × discount γ {0.95, 0.99}, one training seed each, 4 at a time, mostly on battery. No run reached the planned 6.5M steps inside the 2 h cap, but every run reached the **5.2M** validation check, so configs are ranked on the mean of their **3.9M, 4.55M and 5.2M** checks (PLAN.md §4, fixed before the ranking was computed). The top two are **lr 3e-4 · sync 10k · γ 0.99 (3,244, 95% CI 2,988–3,495)** and **lr 3e-4 · sync 1k · γ 0.99 (3,214, 2,950–3,476)**. They're tied (paired gap +30, CI −356 to +414), and the second is exactly N2's config. Greedy scores 2,773 on the same 50 validation games. The clearest effect is the discount: **γ 0.99 beat γ 0.95 in all 6 matched pairs**, by 141 to 1,349 points (5 of 6 CIs exclude zero). Target sync had no consistent effect on score, but at γ 0.99 the slow 10k sync **cut the early Q blow-up by 1.4–40×** (peak Q 3,006 vs 30,819 points at lr 3e-4). That fits Entry 3's over-estimation story, even though it didn't show up in the score.
+
+### 1. Question and hypotheses
+
+N3's job (PLAN.md §5–6) is to pick 2 configs for N4. Entry 3 §5 predicted which settings would win, before N3 ran:
+
+| | Hypothesis (stated before the run) | Test | Source |
+|---|---|---|---|
+| H1 | Slower target syncs (10k) and lower γ (0.95) shrink the over-estimation feedback loop, which makes them "the most likely winners of the sweep". | Ranking; paired comparisons within matched pairs | Entry 3 §5 |
+| H2 | A 10k sync reduces Q over-estimation. | Peak training Q and kept-checkpoint calibration, sync 10k vs 1k at matched lr and γ | Entry 3 §5 |
+| H3 | 12 configs × 6.5M steps fit one night at 4-parallel. | Steps reached within the 2 h cap | Entry 3 §3.2 |
+
+### 2. Methods
+
+- **Agent:** unchanged from N2 (Entry 3 §2): one-hot 256-input MLP, Huber loss, legal-action masking, buffer 200k, batch 64, ε 1.0 → 0.05 over the first 20% of steps (1.3M), reward ÷ 100. Only lr, `target_sync` and γ vary.
+- **Seeds:** training seed 0 for every config (training games from 1,000,000). Validation every 650k steps on seeds 100,000–100,049, with the 50 per-game scores saved. `"final_eval": false`, so no run played eval seeds 0–199 (§3.1 confirms none wrote `eval.json`).
+- **Compute:** `python scripts/launch_batch.py configs/batches/n3_sweep.json`, 4 in parallel, 2 h cap each, started 14:43, finished 21:45. The laptop was on battery for most of it and slept once for about 23 minutes. The cap clock doesn't count sleep (`time.monotonic` on macOS stops during sleep), so no run lost training time to it.
+- **Ranking rule** (PLAN.md §4): a config's score is the mean of its three validation means at 3.9M, 4.55M and 5.2M. Each check plays the same 50 seeds, so each seed gets the average of its 3 scores. The score's 95% CI is a percentile bootstrap over those 50 per-seed averages (10,000 resamples). "Tied with #1" means the bootstrap CI of the per-seed difference (leader − config) includes 0.
+- **How the rule was set.** PLAN.md said "best validation". During the run we switched to a 3-check average, to stop one lucky check deciding the ranking (§4.2). The window was first set at ≤ 5.85M. It moved to ≤ 5.2M when round 2 stopped at 5.59M, short of the 5.85M check. Before that move I had seen some round-1 validation numbers (one config's last three checks, and another's kept checkpoint), but no round-2 or round-3 scores and no ranking. The move was forced by step counts, not scores. §3.2 shows the old rule picks the same top 2 within the same window.
+- **Diagnostics:** `scripts/diagnostics.py`, unchanged from Entry 3: each kept checkpoint plays validation seeds 100,000–100,019 greedily over legal moves. It records the action gap, how often the top Q is illegal, and the chosen move's Q against the real discounted return (with that config's own γ).
+
+### 3. Results
+
+**3.1 Ranking** (`results/batches/n3-sweep-20261118-1443/ranking.md`)
+
+| # | lr | sync | γ | Score [95% CI] | Checks 3.9M / 4.55M / 5.2M | Gap to #1 [95% CI] |
+|---:|---|---|---|---|---|---|
+| **1** | 3e-4 | 10k | 0.99 | **3,244** [2,988, 3,495] | 3,324 / 3,272 / 3,134 | |
+| **2** | 3e-4 | 1k | 0.99 | **3,214** [2,950, 3,476] | 2,584 / 3,395 / 3,662 | +30 [−356, +414] **tie** |
+| 3 | 3e-4 | 10k | 0.95 | 2,584 [2,349, 2,821] | 1,958 / 3,071 / 2,723 | +659 [+328, +982] |
+| 4 | 1e-4 | 10k | 0.99 | 2,504 [2,269, 2,738] | 1,509 / 2,765 / 3,236 | +740 [+423, +1,060] |
+| 5 | 1e-4 | 1k | 0.99 | 2,353 [2,141, 2,568] | 2,789 / 2,149 / 2,121 | +891 [+587, +1,189] |
+| 6 | 1e-3 | 1k | 0.99 | 2,341 [2,144, 2,549] | 2,871 / 2,496 / 1,656 | +902 [+527, +1,258] |
+| 7 | 1e-4 | 1k | 0.95 | 2,212 [2,019, 2,415] | 1,890 / 1,530 / 3,217 | +1,031 [+675, +1,363] |
+| 8 | 3e-4 | 1k | 0.95 | 1,865 [1,713, 2,021] | 1,725 / 1,843 / 2,027 | +1,379 [+1,076, +1,675] |
+| 9 | 1e-4 | 10k | 0.95 | 1,804 [1,651, 1,955] | 1,524 / 1,926 / 1,962 | +1,440 [+1,127, +1,743] |
+| 10 | 1e-3 | 10k | 0.99 | 1,723 [1,603, 1,853] | 1,225 / 1,976 / 1,969 | +1,520 [+1,203, +1,830] |
+| 11 | 1e-3 | 10k | 0.95 | 1,455 [1,355, 1,556] | 1,600 / 1,220 / 1,543 | +1,789 [+1,558, +2,014] |
+| 12 | 1e-3 | 1k | 0.95 | 1,419 [1,292, 1,553] | 634 / 1,575 / 2,048 | +1,824 [+1,564, +2,088] |
+| | **Greedy**, same 50 seeds | | | 2,773 [2,423, 3,155] | | |
+
+![Figure 13: N3 ranking](docs/media/n3_ranking.png)
+
+*Figure 13. Each config's score (mean of the 3.9M, 4.55M and 5.2M checks) with a 95% bootstrap CI over the 50 validation seeds. Colour = learning rate. Dashed line and band: greedy on the same seeds. The CIs reflect game-to-game noise only, not training-seed noise (§6).*
+
+- **Top 2 for N4:** lr 3e-4 · sync 10k · γ 0.99, and lr 3e-4 · sync 1k · γ 0.99 (= N2's config).
+- **Against greedy on the same seeds** (paired): #1 is +471 points [+14, +920], #2 is +441 [−46, +912]. Only the top 2 sit above greedy's mean; #1's paired CI barely excludes 0. This is validation, one training seed: a hint for N4, not a result.
+- **Eval seeds untouched:** no N3 run directory contains `eval.json`; all 12 have `val_only.json` with `"held_out": true`.
+
+**3.2 What each setting did** (from `ranking.json`; paired over the 50 seeds within matched pairs)
+
+| Comparison | Mean of 6 configs each | Matched pairs (paired difference, 95% CI) |
+|---|---|---|
+| **γ 0.99 − γ 0.95** | 2,563 vs 1,890 | +141 [−174, +452] · +700 [+424, +982] · +1,349 [+1,032, +1,665] · +659 [+328, +982] · +922 [+671, +1,183] · +269 [+88, +458] → **6 of 6 positive, 5 exclude 0** |
+| **sync 10k − sync 1k** | 2,219 vs 2,234 | −409 · +150 · +719 · +30 · +35 · −618 → **mixed: 1 clearly up (+719 [+470, +981]), 2 clearly down (−409 [−657, −161], −618 [−835, −414]), 3 within noise** |
+| **lr** (mean of 4) | 1e-4: 2,218 · **3e-4: 2,727** · 1e-3: 1,735 | 3e-4 holds the top 3 places; 1e-3 holds 3 of the bottom 4 |
+
+(Pairs for γ are listed lr 1e-4 sync 1k, 1e-4 10k, 3e-4 1k, 3e-4 10k, 1e-3 1k, 1e-3 10k; for sync, lr 1e-4 γ 0.95, 1e-4 0.99, 3e-4 0.95, 3e-4 0.99, 1e-3 0.95, 1e-3 0.99.)
+
+**Would the old rule have picked differently?** Best single validation, any step: #1 is lr 3e-4 · sync 1k · γ 0.99 (3,662), and #2 is lr 1e-4 · sync 1k · γ 0.99 (3,494). But that 3,494 came at the 5.85M check, which only round 1 reached, because round 1 ran on a faster machine state. Restricted to checks ≤ 5.2M, the old rule picks the **same top 2** as the average rule. So the rule change did not change the outcome; it changed how confident we can be in it.
+
+**3.3 Learning curves** (`results/dqn-n3-*-s0/metrics.jsonl`, `"kind": "val"` rows)
+
+![Figure 14: N3 validation curves](docs/media/n3_learning_curves.png)
+
+*Figure 14. Validation mean every 650k steps, one panel per learning rate; colour = sync and γ, the same in every panel. Shaded: the three checks used for ranking. Dashed: greedy on the same seeds.*
+
+- **lr 1e-3** rises early (several configs reach ~2,000 by 1.3–2M steps) and then stalls or falls. It's the only learning rate where **no** config is above greedy at the end of the window.
+- **lr 1e-4** learns more slowly. Its best configs only catch up at 5–6M steps, and two of its four configs were still rising at their last check (5.85M), so it might do better with more budget.
+- **Swings are large everywhere.** The largest jump between consecutive checks (≤ 5.2M) is 1,700 points, for #2 (1,643 → 3,343 between 1.95M and 2.6M; then 3,197 → 2,584 → 3,395 around the window). #1 is the steadiest of the top 6, with a largest swing of 698.
+
+**3.4 Over-estimation by setting** (`results/dqn-n3-*-s0/metrics.jsonl` `q_mean` × 100 up to 5.2M; `results/dqn-n3-*-s0/diagnostics.json`)
+
+| lr | sync | γ | Peak training Q, points (at step) | Kept checkpoint: Q of chosen move / real return | Over-estimate |
+|---|---|---|---|---|---:|
+| 3e-4 | **1k** | 0.99 | **30,819** (0.57M) | 1,196 / 911 | +31% |
+| 3e-4 | **10k** | 0.99 | 3,006 (1.43M) | 1,205 / 959 | +26% |
+| 1e-3 | **1k** | 0.99 | **39,234** (0.88M) | 1,301 / 865 | +50% |
+| 1e-3 | **10k** | 0.99 | 993 (1.55M) | 909 / 732 | +24% |
+| 1e-4 | **1k** | 0.99 | 2,606 (0.23M) | 1,308 / 1,024 | +28% |
+| 1e-4 | **10k** | 0.99 | 1,898 (1.61M) | 1,299 / 939 | +38% |
+| all six γ 0.95 configs | | 0.95 | 245–363 | 214–258 / 195–255 | +1% to +25% |
+
+- **H2, supported for the early blow-up, not the residual bias.** At γ 0.99, the 10k sync cut the peak by 10× at lr 3e-4 and 40× at lr 1e-3, the same runaway Entry 3 Figure 10 showed. By the kept checkpoint, though, both syncs over-estimate by similar amounts: +24% to +38% at sync 10k, +28% to +50% at sync 1k. A slow target stops the feedback loop from exploding, but doesn't remove the max bias itself.
+- **γ 0.95 barely over-estimates** (peak Q ≤ 363 points, kept checkpoints +1 to +25%). A shorter horizon means smaller targets, and less room for the bias to compound. It still lost every matched pair.
+- **Action gaps** at the kept checkpoints are 0.8–6.7 points (0.25–2.3% of the value). Illegal top moves appear in 14–29% of positions. Neither changed meaningfully from N2.
+
+**3.5 Throughput: H3 not met** (`results/batches/n3-sweep-20261118-1443/summary.md`)
+
+| Round | Configs | Sustained steps/s (last 60 min) | Steps reached at the 2 h cap |
+|---|---|---:|---:|
+| 1 | lr 1e-4 | 850–854 | 6.21–6.24M |
+| 2 | lr 3e-4 | 711–715 | 5.57–5.60M |
+| 3 | lr 1e-3 | 724–731 | 5.54–5.59M |
+
+N2 sustained 1,021 steps/s on AC power. N3 ran mostly on battery, and round 2 ran while the battery was low: 70–84% of N2's speed. Every run was stopped by the cap, and the launcher scored its best checkpoint up to that point (`timeout+evaluated`). The 6.5M budget only fits on AC.
+
+### 4. Worked examples
+
+**4.1 Computing #2's score by hand.** Its three checks are 2,584, 3,395 and 3,662, so the mean is (2,584 + 3,395 + 3,662) / 3 = 9,641 / 3 = **3,213.7**, matching `ranking.json` (3,214). The CI comes from the 50 per-seed averages. For example, seed 100,000 contributes the mean of its 3 scores in those checks, so its noise is averaged before the bootstrap. That's why a 3-check score has a tighter CI than one 50-game check: each seed's own luck is partly averaged out. For #2, the SD across seeds is 1,732–1,943 points within one check, and 965 for the 3-check averages (`metrics.jsonl`, `ranking.json`).
+
+**4.2 Why "best of 10 checks" is optimistic: the same maths as Entry 3 §4.3.** A config's validation mean has a standard error of about σ/√50. With a per-seed SD of about 1,800 points within one check (1,426–1,943 for the top two configs' in-window checks), that's about 250 points. Suppose a config's true level stayed flat across its 8 checks up to 5.2M. The expected **maximum** of 8 noisy readings is about 1.42 standard errors above the truth, so roughly **+360 points of pure luck**. That's the same max bias that inflates DQN's Q-targets (Entry 3 §4.3), here applied to config selection. Config #5 shows it. Its best single check is 3,494 at 5.85M, but its three in-window checks are 2,789, 2,149 and 2,121. On "best validation" it would have ranked #2; on the average it's #5.
+
+**4.3 What γ means in moves.** The discount sets a horizon of roughly 1/(1 − γ) moves: **20 moves at γ 0.95, 100 moves at γ 0.99**. A reward 50 moves away is worth 0.95⁵⁰ ≈ **0.077** of its value today at γ 0.95, and 0.99⁵⁰ ≈ **0.61** at γ 0.99. Building a 512 from scratch takes over 100 moves of merging. Entry 3 §4.1's "keep the big tiles at the top" pays off over dozens of moves, not a handful. An agent that sees 20 moves ahead is close to greedy with a little lookahead. That fits γ 0.95 never clearly beating greedy here (its best, #3, is −189 below greedy's validation mean).
+
+**4.4 Is #1 vs #3 a real difference?** The paired gap is +659 [+328, +982] over the 50 games, which is clearly not game noise. But it's one training seed per config. In N2, the same config on 4 training seeds scored 3,009–3,972 on eval, a spread of 963 between the best and worst seed. A 659-point gap between single seeds is within that range. So §3.1's CIs say "these two *runs* differ", not "these two *configs* differ". The γ result is stronger because it holds in 6 of 6 independent pairs: if γ didn't matter, the chance of all 6 having the same sign is 2 × (1/2)⁶ ≈ 3%.
+
+### 5. Discussion
+
+**H1 is refuted for γ and unsupported for sync.** I predicted γ 0.95 and sync 10k would win, because both shrink over-estimation. γ 0.95 did shrink it, and it lost everywhere. 2048 seems to need the long horizon more than it needs calibrated values. The ranking of moves is what matters for play (Entry 3 §4.1). A value that's 30% too high everywhere still ranks moves correctly; a value that can't see past 20 moves can't learn edge discipline.
+
+**The 10k sync fixes the symptom Entry 3 worried about, but the score doesn't care (H2 partly supported).** The early Q blow-up (30,000–39,000 points at sync 1k) is gone at sync 10k. That should save training time, and #1 is the steadiest of the top configs. But at one seed we can't tell whether that steadiness is real or luck. If it is real, N4 should show it as lower *between-seed* spread for sync 10k. That's exactly what failed N2's pass rule, so it's worth watching.
+
+**N2's default was already near the top.** The #2 config is N2's (lr 3e-4, sync 1k, γ 0.99). It isn't the same run: N3's budget is 6.5M, so ε decays over 1.3M steps instead of 1.2M, and validation checks fall at different steps. The sweep says the remaining gap to "reliably better than greedy" won't be closed by tuning these three knobs. That points at the planned algorithmic changes: Double DQN (N5) and afterstates (N6–N7).
+
+**lr 1e-3 is too fast, lr 1e-4 too slow for this budget.** lr 1e-3 learns quickly, then degrades or oscillates, with the largest Q blow-ups. lr 1e-4 was still climbing at 6M steps. 3e-4 is the only rate that is both fast and stable enough within ~5M steps.
+
+### 6. Limitations
+
+- **One training seed per config.** The CIs in §3.1 are over games, not over training runs. N2 showed seed-to-seed spread of ~960 points for one config, larger than most gaps in the ranking. Only the top-2 choice and the γ effect (6 of 6 pairs) are reasonably robust.
+- **Budget below plan, and uneven.** Ranking uses checks up to 5.2M for everyone, so the comparison is fair. But round 1 trained to ~6.2M, others ~5.6M, so each config's *kept* checkpoint (in `val_only.json`) comes from a slightly different budget. N4 retrains from scratch, so this doesn't carry over.
+- **Learning rate is confounded with round.** Each round was one learning rate, and the rounds ran at different machine speeds. Steps, not seconds, are matched, and the update rule doesn't depend on wall-clock time, so this shouldn't bias results. But a hidden effect (e.g. thermal throttling changing nothing but timing) can't be ruled out.
+- **The ranking rule was changed during the run** (§2). The change was forced by step counts, the old rule gives the same top 2 in the same window (§3.2), and N4 re-tests both on fresh seeds anyway.
+- **Greedy's validation mean (2,773) differs from its eval mean (3,085).** These 50 games are harder on average. Compare configs with each other and with greedy on validation, never with the eval numbers.
+- **Diagnostics use 20 games** and the kept checkpoints come from different steps (1.3M–5.85M).
+
+### 7. Next steps
+
+1. **N4 (the formal test of the first question):** the top 2 configs × 3 **fresh** training seeds (proposed: 10, 11, 12; seeds 0–3 were used by N2 and seed 0 by N3), 6.5M steps, then eval on seeds 0–199 and the pass rule. 6 runs = one round of 4 and one of 2, about 3.5 h on AC. **It must run on AC**: N3 shows battery cuts throughput to 70–84%, and 6.5M then doesn't fit the cap.
+2. **Watch between-seed spread in N4**, not just the pooled mean: sync 10k's smaller Q blow-up may or may not mean more consistent seeds.
+3. **Double DQN (N5)** is still motivated: the kept checkpoints over-estimate by 24–50% at γ 0.99, and no setting here removed it.
+4. Optional, if N4 has spare cores: lr 1e-4 · sync 10k · γ 0.99 at a longer budget, since it was still climbing.
+
+### 8. Questions for Farhan
+
+1. §4.2 says "best of 8 checks" is optimistic for the same reason the max in the DQN target is. Explain the link in your own words. Which one does Double DQN fix, and what's the equivalent fix for config selection?
+2. γ 0.95 over-estimated far less and still lost every pair. What does that tell you about whether *calibrated* values matter for *playing well*? Think about what the agent actually uses Q for.
+3. Using §4.3: roughly how many moves does it take to build a 256 tile from 2s and 4s? Is a 20-move horizon enough to "see" it?
+4. N2's config came second. If you had skipped the sweep and gone straight to N4 with N2's config, what would you have lost? What did the sweep buy?
+5. Predict N4: will both configs pass the pass rule? Which will have the smaller between-seed spread? Write it down before N4 runs.
+6. lr 1e-3 with sync 1k had the biggest Q blow-up (39,234 points). Why would a larger learning rate make the feedback loop with the target network worse?
+
+### References
+
+- Mnih, V., et al. (2015). Human-level control through deep reinforcement learning. *Nature*, 518, 529–533. (Target network, §Methods.)
+- Sutton, R. S., & Barto, A. G. (2018). *Reinforcement Learning: An Introduction* (2nd ed.), §3.3 (discounting and the effective horizon), §6.7 (maximization bias). MIT Press.
+- van Hasselt, H., Guez, A., & Silver, D. (2016). Deep reinforcement learning with double Q-learning. *AAAI*.
+- Henderson, P., et al. (2018). Deep reinforcement learning that matters. *AAAI*. (Seed variance and why single-seed comparisons mislead.)
+- Thrun, S., & Schwartz, A. (1993). Issues in using function approximation for reinforcement learning. *Connectionist Models Summer School*.
+
+<details>
+<summary>Reproduce this entry</summary>
+
+```bash
+source .venv/bin/activate
+python scripts/launch_batch.py configs/batches/n3_sweep.json      # the sweep (3 rounds × 2 h cap)
+python scripts/n3_report.py                                       # §3.1-3.3: ranking.md/json, Figures 13-14
+python scripts/diagnostics.py results/dqn-n3-*-s0                 # §3.4 kept-checkpoint diagnostics
+```
+§3.2's matched-pair differences and §3.4's peak Q were computed from `ranking.json` (`per_seed`) and the `q_mean` field of each run's `metrics.jsonl` (train rows ≤ 5.2M steps, × 100 for points), with the same bootstrap as `rl2048.evaluation.bootstrap_ci`.
+</details>

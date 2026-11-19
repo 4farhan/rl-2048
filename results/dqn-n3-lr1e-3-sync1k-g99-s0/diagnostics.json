@@ -1,0 +1,21 @@
+{
+  "run": "dqn-n3-lr1e-3-sync1k-g99-s0",
+  "checkpoint_env_steps": 3900000,
+  "checkpoint_val_mean": 2870.96,
+  "seeds": [
+    100000,
+    100019
+  ],
+  "gamma": 0.99,
+  "reward_scale": 0.01,
+  "positions": 4510,
+  "median_value_points": 1318.4,
+  "median_gap_points": 5.132,
+  "gap_pct_of_value": 0.389,
+  "pct_gap_under_5_points": 48.6,
+  "pct_illegal_top": 27.4,
+  "mean_q_chosen_points": 1300.8,
+  "mean_return_points": 865.1,
+  "overestimate_pct": 50.4,
+  "eps05_val_mean": 1748.5
+}
