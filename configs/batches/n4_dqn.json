@@ -1,0 +1,44 @@
+{
+  "name": "n4-dqn",
+  "parallel": 3,
+  "timeout_hours": 2.0,
+  "require_ac": true,
+  "jobs": [
+    {
+      "config": "configs/n4/dqn-n4-lr3e-4-sync10k-g99.json",
+      "seeds": [
+        10
+      ]
+    },
+    {
+      "config": "configs/n4/dqn-n4-lr3e-4-sync1k-g99.json",
+      "seeds": [
+        10
+      ]
+    },
+    {
+      "config": "configs/n4/dqn-n4-lr3e-4-sync10k-g99.json",
+      "seeds": [
+        11
+      ]
+    },
+    {
+      "config": "configs/n4/dqn-n4-lr3e-4-sync1k-g99.json",
+      "seeds": [
+        11
+      ]
+    },
+    {
+      "config": "configs/n4/dqn-n4-lr3e-4-sync10k-g99.json",
+      "seeds": [
+        12
+      ]
+    },
+    {
+      "config": "configs/n4/dqn-n4-lr3e-4-sync1k-g99.json",
+      "seeds": [
+        12
+      ]
+    }
+  ]
+}

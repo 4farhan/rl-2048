@@ -351,3 +351,81 @@ def test_launcher_runs_jobs_and_handles_timeouts(fake, tmp_path, capsys):
     out = capsys.readouterr().out
     assert out.count("SKIP (already finished)") == 4
     assert "nockpt-s0" in out and "run, cap" in out
+
+
+def test_launcher_runs_from_a_launch_time_config_snapshot(fake, tmp_path, capsys):
+    """N3 lost a config to an editor mid-batch (emptied to 0 bytes): runs must use the launch-time copy."""
+    lb = load_launcher()
+    cfg_path = tmp_path / "snap.json"
+    cfg_path.write_text(json.dumps(make_config("snap")))
+    batch = tmp_path / "batch.json"
+    batch.write_text(json.dumps({"name": "snap-test", "parallel": 1,
+                                 "jobs": [{"config": str(cfg_path), "seeds": [0, 1]}]}))
+    jobs = lb.build_jobs(json.loads(batch.read_text()))
+    batch_dir = tmp_path / "bdir"
+    batch_dir.mkdir()
+    lb.snapshot_configs(jobs, batch_dir)
+    snap = batch_dir / "configs" / "snap.json"
+    assert json.loads(snap.read_text()) == make_config("snap")
+    assert all(j.run_config_path == snap for j in jobs)
+
+    assert lb.config_drift(jobs[0]) is None
+    cfg_path.write_text("")                                       # what happened in N3
+    assert "unreadable" in lb.config_drift(jobs[0])
+    cfg_path.write_text(json.dumps(make_config("snap", val_means=[1])))
+    assert "changed since launch" in lb.config_drift(jobs[0])
+
+    # end to end: the original is emptied after launch planning, and the run still trains from the copy
+    cfg_path.write_text(json.dumps(make_config("snap")))
+    real_build = lb.build_jobs
+
+    def build_then_empty(*a, **k):
+        out = real_build(*a, **k)
+        cfg_path.write_text("")
+        return out
+
+    lb.build_jobs = build_then_empty
+    assert lb.main([str(batch)]) == 0
+    out = capsys.readouterr().out
+    assert "using the launch-time copy" in out
+    for s in (0, 1):
+        run = fake["results"] / f"snap-s{s}"
+        assert (run / "eval.json").exists()
+        assert json.loads((run / "config.json").read_text())["config"] == make_config("snap")
+    assert next((fake["results"] / "batches").glob("snap-test-*/configs/snap.json")).exists()
+
+
+def test_launcher_require_ac(fake, tmp_path, monkeypatch, capsys):
+    lb = load_launcher()
+    cfg_path = tmp_path / "ac.json"
+    cfg_path.write_text(json.dumps(make_config("ac")))
+    batch = tmp_path / "batch.json"
+    batch.write_text(json.dumps({"name": "ac-test", "parallel": 1, "require_ac": True,
+                                 "jobs": [{"config": str(cfg_path), "seeds": [0]}]}))
+    monkeypatch.setenv("RL2048_POWER", "BATTERY")
+    assert lb.power_source() == "BATTERY"
+    assert lb.main([str(batch)]) == 2
+    assert "requires AC power" in capsys.readouterr().err
+    assert not (fake["results"] / "ac-s0").exists()
+    assert lb.main([str(batch), "--dry-run", "--allow-battery"]) == 0
+    monkeypatch.setenv("RL2048_POWER", "AC")
+    assert lb.main([str(batch)]) == 0
+    md = next((fake["results"] / "batches").glob("ac-test-*/summary.md")).read_text()
+    assert "power: AC" in md
+    monkeypatch.delenv("RL2048_POWER")
+    assert lb.power_source() is None                              # RL2048_NO_CAFFEINATE=1: unknown, never blocks
+
+
+def test_n4_batch_file():
+    batch = json.loads((REPO_ROOT / "configs" / "batches" / "n4_dqn.json").read_text())
+    assert batch["require_ac"] is True and batch["parallel"] == 3 and batch["timeout_hours"] == 2.0
+    runs = [(j["config"], s) for j in batch["jobs"] for s in j["seeds"]]
+    assert len(runs) == 6 and len(set(runs)) == 6
+    assert {s for _, s in runs} == {10, 11, 12}                   # fresh seeds: N2 used 0-3, N3 used 0
+    # alternating configs, so each round of 3 mixes both (N3 confounded lr with round)
+    assert [next(p for p in Path(c).stem.split("-") if p.startswith("sync")) for c, _ in runs[:3]] == ["sync10k", "sync1k", "sync10k"]
+    for c in {c for c, _ in runs}:
+        cfg = json.loads((REPO_ROOT / c).read_text())
+        n3 = json.loads((REPO_ROOT / "configs" / "n3" / Path(c).name.replace("n4", "n3")).read_text())
+        assert cfg["hparams"] == n3["hparams"] and cfg["total_env_steps"] == n3["total_env_steps"] == 6_500_000
+        assert cfg["final_eval"] is True and cfg["algo_module"] == "rl2048.dqn"

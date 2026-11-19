@@ -2,7 +2,10 @@
 
 ## Before you walk away
 
-- [ ] **Plugged in.** The launcher warns loudly if it sees battery power. Don't ignore that warning.
+- [ ] **Plugged in.** The launcher warns loudly if it sees battery power, and batch files with `"require_ac": true`
+      (N4 onwards) refuse to start on battery. N3 ran on battery at 70–84% of N2's speed, and no run reached its
+      6.5M-step budget inside the 2 h cap (research_log.md Entry 4 §3.5). Power is re-checked every minute and
+      changes show in `summary.md`.
 - [ ] **Lid OPEN.** The launcher runs `caffeinate -i`, which only stops *idle* sleep. Closing the lid still puts the
       Mac to sleep and pauses every run. Turning the screen brightness down is fine.
 - [ ] **Nothing heavy running alongside.** No other training, builds or big browser sessions. The batch already uses
@@ -14,8 +17,8 @@
 
 ```bash
 source .venv/bin/activate
-python scripts/launch_batch.py configs/batches/n1_ppo.json --dry-run   # check the job list
-python scripts/launch_batch.py configs/batches/n1_ppo.json             # run it
+python scripts/launch_batch.py configs/batches/n4_dqn.json --dry-run   # check the job list
+python scripts/launch_batch.py configs/batches/n4_dqn.json             # run it (N4: 6 runs, 3 at a time)
 ```
 
 Options: `--parallel N` (default from the batch file, 4), `--timeout-hours H` (per-run cap, default 2).
@@ -81,4 +84,8 @@ python scripts/launch_batch.py configs/batches/n3_sweep.json   # N3: 12 configs 
   config or move the old run), or if an unfinished run's runner process is still alive (stop it first).
 - `python -m rl2048.runner --eval-only RUN_DIR` refuses to overwrite an existing `eval.json` unless `--force`:
   each agent is scored once.
+- **Config snapshot.** At launch every job's config is copied to `results/batches/<batch>/configs/`, and runs read
+  that copy. If a config file is edited or emptied mid-batch (an editor emptied one during N3), runs that haven't
+  started yet are unaffected; the launcher logs a warning in the console and the run's `train.log`.
+- `--allow-battery` overrides `"require_ac"` when you accept that runs may not reach their budget.
 

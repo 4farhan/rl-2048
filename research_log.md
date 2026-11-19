@@ -659,6 +659,21 @@ N3's job (PLAN.md §5–6) is to pick 2 configs for N4. Entry 3 §5 predicted wh
 
 N2 sustained 1,021 steps/s on AC power. N3 ran mostly on battery, and round 2 ran while the battery was low: 70–84% of N2's speed. Every run was stopped by the cap, and the launcher scored its best checkpoint up to that point (`timeout+evaluated`). The 6.5M budget only fits on AC.
 
+**3.6 Dead units in the second hidden layer** *(added 2026-11-19, found while drawing the README's network diagram)* (`python scripts/dead_units.py ...`, kept checkpoints, validation seeds 100,000–100,019)
+
+A ReLU unit is "dead" if it outputs 0 on every input. It then passes no gradient, so it usually never recovers. Counting, for each kept checkpoint, how many of the 256 units in each hidden layer fire in at least one position ("ever"), and on an average position ("mean"):
+
+| lr | Runs | Layer 1: ever fire | Layer 2: ever fire | Layer 2: fire per position |
+|---|---|---|---|---|
+| 1e-4 | 4 N3 configs | 256 | **109–239** | 14.9–35.7 |
+| 3e-4 | 4 N3 configs + 4 N2 seeds | 255–256 | **28–103** | 5.3–13.6 |
+| 1e-3 | 4 N3 configs | 221–256 | **7–55** | 1.6–3.2 |
+
+- **The first layer is fully alive everywhere; most of the second layer is dead**, except at lr 1e-4. N2 seed 2, the best N2 agent, decides with only 28 live units in layer 2 (6.5 on a typical position). Effectively, the network is 256 → 256 → ~28 → 4.
+- **Dead units rise with the learning rate.** lr 1e-4 keeps the most live units in all 4 sync × γ combinations, and lr 1e-3 the fewest in 3 of 4 (the exception: sync 10k, γ 0.95, where lr 3e-4 keeps 30 and lr 1e-3 keeps 55). No lr 1e-4 config keeps fewer than 109. A likely mechanism: large updates (and the Q blow-ups of §3.4, largest at lr 1e-3) push a unit's bias so negative that it never fires again.
+- **More live units is not the same as a better agent.** lr 1e-4 keeps the most and ranks mid-table; lr 3e-4 wins with a quarter of layer 2 alive. Dead units may limit lr 1e-3, but this is a correlation over 12 single-seed runs whose checkpoints come from different steps, not a demonstrated cause.
+- Worth tracking in N4/N5 (e.g. live units over training), and a candidate fix if capacity turns out to matter: a smaller learning rate later in training, or a leaky ReLU.
+
 ### 4. Worked examples
 
 **4.1 Computing #2's score by hand.** Its three checks are 2,584, 3,395 and 3,662, so the mean is (2,584 + 3,395 + 3,662) / 3 = 9,641 / 3 = **3,213.7**, matching `ranking.json` (3,214). The CI comes from the 50 per-seed averages. For example, seed 100,000 contributes the mean of its 3 scores in those checks, so its noise is averaged before the bootstrap. That's why a 3-check score has a tighter CI than one 50-game check: each seed's own luck is partly averaged out. For #2, the SD across seeds is 1,732–1,943 points within one check, and 965 for the 3-check averages (`metrics.jsonl`, `ranking.json`).
@@ -703,6 +718,7 @@ N2 sustained 1,021 steps/s on AC power. N3 ran mostly on battery, and round 2 ra
 4. N2's config came second. If you had skipped the sweep and gone straight to N4 with N2's config, what would you have lost? What did the sweep buy?
 5. Predict N4: will both configs pass the pass rule? Which will have the smaller between-seed spread? Write it down before N4 runs.
 6. lr 1e-3 with sync 1k had the biggest Q blow-up (39,234 points). Why would a larger learning rate make the feedback loop with the target network worse?
+7. *(Added with §3.6.)* Why does a ReLU unit that outputs 0 for every input stop learning for good? What would a leaky ReLU change? Given that lr 3e-4 wins with most of layer 2 dead, do you expect a wider network to help?
 
 ### References
 
@@ -720,6 +736,7 @@ source .venv/bin/activate
 python scripts/launch_batch.py configs/batches/n3_sweep.json      # the sweep (3 rounds × 2 h cap)
 python scripts/n3_report.py                                       # §3.1-3.3: ranking.md/json, Figures 13-14
 python scripts/diagnostics.py results/dqn-n3-*-s0                 # §3.4 kept-checkpoint diagnostics
+python scripts/dead_units.py results/dqn-n2-s{0,1,2,3} results/dqn-n3-*-s0   # §3.6 (added 2026-11-19)
 ```
 §3.2's matched-pair differences and §3.4's peak Q were computed from `ranking.json` (`per_seed`) and the `q_mean` field of each run's `metrics.jsonl` (train rows ≤ 5.2M steps, × 100 for points), with the same bootstrap as `rl2048.evaluation.bootstrap_ci`.
 </details>

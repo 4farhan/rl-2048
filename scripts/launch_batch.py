@@ -12,7 +12,12 @@ results/<run-name>/train.log. At most `parallel` jobs run at once (PLAN.md §5: 
   checkpoint saved so far (outside the cap). No checkpoint yet -> recorded as "timeout-no-checkpoint".
 - Progress: results/batches/<batch-name>-<YYYYmmdd-HHMM>/summary.{json,md}, rewritten whenever a job starts or ends.
 - macOS: keeps the machine awake with `caffeinate -i -w <launcher pid>` and warns if not on AC power.
-  Set RL2048_NO_CAFFEINATE=1 to skip that (the tests do).
+  Set RL2048_NO_CAFFEINATE=1 to skip that (the tests do). The power source is re-checked every minute and
+  changes are logged (N3 lost ~20% of its speed on battery, research_log.md Entry 4 §3.5).
+- "require_ac": true in the batch file refuses to launch on battery (override: --allow-battery).
+- Config snapshot: at launch every job's config is copied to <batch dir>/configs/, and the runs read that copy.
+  Editing (or an editor emptying) a config file mid-batch can't change runs that haven't started yet; the
+  launcher logs it if the original changed.
 
 Batch JSON:
     {"name": "n1-ppo", "parallel": 4, "timeout_hours": 2.0,
@@ -102,6 +107,8 @@ class Job:
     seed: int
     timeout_s: float
     run_dir: Path
+    config: dict = field(default_factory=dict)   # the config as read at launch
+    run_config_path: Path | None = None          # launch-time snapshot the runner reads (None: config_path)
     phase: str = "pending"          # pending | train | eval | finished | skipped
     outcome: str | None = None      # done | failed | timeout+evaluated | timeout-no-checkpoint | ... | skipped
     note: str = ""
@@ -178,8 +185,30 @@ def build_jobs(batch: dict, timeout_hours_override=None) -> list:
             if name in names:
                 raise SystemExit(f"duplicate run name {name!r} in batch")
             names.add(name)
-            jobs.append(Job(name, cfg_path, int(seed), float(hours) * 3600.0, root / name))
+            jobs.append(Job(name, cfg_path, int(seed), float(hours) * 3600.0, root / name, config=cfg))
     return jobs
+
+
+def snapshot_configs(jobs: list, batch_dir: Path) -> None:
+    """Copy each job's launch-time config into <batch dir>/configs/ and point the job at the copy."""
+    snap_dir = batch_dir / "configs"
+    snap_dir.mkdir(exist_ok=True)
+    for job in jobs:
+        path = snap_dir / f"{job.config['name']}.json"
+        if not path.exists():
+            write_json(path, job.config)
+        job.run_config_path = path
+
+
+def config_drift(job: Job) -> str | None:
+    """A note if the original config file no longer matches the launch-time copy (the run uses the copy)."""
+    try:
+        now = read_json(job.config_path)
+    except (OSError, ValueError) as e:
+        return f"{job.config_path} is unreadable now ({e.__class__.__name__}); using the launch-time copy"
+    if now != job.config:
+        return f"{job.config_path} changed since launch; using the launch-time copy"
+    return None
 
 
 def _child_env() -> dict:
@@ -211,8 +240,14 @@ def start_job(job: Job) -> None:
     job.run_dir.mkdir(parents=True, exist_ok=True)
     job.log_fh = open(job.run_dir / "train.log", "a")
     job.log_fh.write(f"\n===== launcher: start {job.run_name} at {now_iso()} =====\n")
+    drift = config_drift(job) if job.run_config_path else None
+    if drift:
+        job.note = drift
+        job.log_fh.write(f"===== launcher: WARNING {drift} =====\n")
+        _log(f"WARNING {job.run_name}: {drift}")
     job.log_fh.flush()
-    cmd = [sys.executable, "-m", "rl2048.runner", "--config", str(job.config_path), "--seed", str(job.seed),
+    cmd = [sys.executable, "-m", "rl2048.runner", "--config", str(job.run_config_path or job.config_path),
+           "--seed", str(job.seed),
            "--threads", "1", "--run-name", job.run_name]
     job.proc = subprocess.Popen(cmd, cwd=REPO_ROOT, stdout=job.log_fh, stderr=subprocess.STDOUT,
                                 env=_child_env(), start_new_session=True)
@@ -354,7 +389,9 @@ def render_md(meta: dict, rows: list) -> str:
         "",
         f"- started {meta['started_at']}, updated {meta['updated_at']}",
         f"- parallel {meta['parallel']}, default cap {meta['timeout_hours']:g} h per run, "
-        f"power: {meta.get('power') or 'unknown'}",
+        f"power: {meta.get('power') or 'unknown'}"
+        + (" (changes: " + ", ".join(f"{c['power']} at {c['at'][11:16]}" for c in meta["power_changes"]) + ")"
+           if meta.get("power_changes") else ""),
         f"- progress: {n_done}/{len(rows)} finished" + (" (batch complete)" if meta.get("complete") else "")
         + (f", **{n_failed} failed**" if (n_failed := sum(r['outcome'] in FAILED_OUTCOMES for r in rows)) else ""),
         "",
@@ -405,20 +442,32 @@ LID_REMINDER = ("REMINDER: keep the MacBook LID OPEN. caffeinate -i stops idle s
                 "sleeps the machine and pauses every run.")
 
 
-def keep_awake():
-    """Returns (caffeinate Popen or None, power description)."""
+def power_source() -> str | None:
+    """'AC', 'BATTERY', or None if unknown. RL2048_POWER=AC|BATTERY overrides (for tests)."""
+    forced = os.environ.get("RL2048_POWER")
+    if forced in ("AC", "BATTERY"):
+        return forced
     if os.environ.get("RL2048_NO_CAFFEINATE") == "1" or sys.platform != "darwin":
-        return None, None
-    power = None
+        return None
     try:
         out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=10).stdout
-        power = "AC" if "AC Power" in out else ("BATTERY" if "Battery Power" in out else None)
-        if power == "BATTERY":
-            bar = "!" * 78
-            print(f"\n{bar}\n!!  WARNING: NOT ON AC POWER. Plug the charger in before walking away: on battery the\n"
-                  f"!!  runs will drain it, macOS may sleep, and the laptop throttles harder.\n{bar}\n", flush=True)
     except (OSError, subprocess.SubprocessError):
-        pass
+        return None
+    return "AC" if "AC Power" in out else ("BATTERY" if "Battery Power" in out else None)
+
+
+BATTERY_BANNER = ("!" * 78 + "\n!!  WARNING: NOT ON AC POWER. Plug the charger in before walking away: on battery the\n"
+                  "!!  runs will drain it, macOS may sleep, and the laptop throttles harder (N3: 70-84% speed).\n"
+                  + "!" * 78)
+
+
+def keep_awake():
+    """Returns (caffeinate Popen or None, power description)."""
+    power = power_source()
+    if power == "BATTERY":
+        print(f"\n{BATTERY_BANNER}\n", flush=True)
+    if os.environ.get("RL2048_NO_CAFFEINATE") == "1" or sys.platform != "darwin":
+        return None, power
     try:
         caf = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
         _log(f"caffeinate -i running (pid {caf.pid}); exits with this launcher")
@@ -446,6 +495,8 @@ def main(argv=None) -> int:
     p.add_argument("--dry-run", action="store_true", help="print the job list and exit")
     p.add_argument("--kill-grace-s", type=float, default=60.0, help="seconds between SIGTERM and SIGKILL")
     p.add_argument("--poll-s", type=float, default=2.0, help="how often to check on running jobs")
+    p.add_argument("--allow-battery", action="store_true",
+                   help='launch even on battery when the batch file says "require_ac": true')
     args = p.parse_args(argv)
 
     batch = read_json(_resolve_config(str(args.batch)))
@@ -466,6 +517,11 @@ def main(argv=None) -> int:
         cfg = j.config_path.relative_to(REPO_ROOT) if j.config_path.is_relative_to(REPO_ROOT) else j.config_path
         print(f"  {j.run_name:<32} {str(cfg):<32} seed {j.seed:<4} {what}")
     print(LID_REMINDER, flush=True)
+    if batch.get("require_ac") and not args.allow_battery and power_source() == "BATTERY":
+        print("Refusing to launch: this batch requires AC power (\"require_ac\": true) and the laptop is on "
+              "battery.\n  Plug the charger in, or pass --allow-battery to run anyway (runs may not reach their "
+              "step budget inside the cap).", file=sys.stderr)
+        return 2
     if args.dry_run:
         return 0
 
@@ -478,11 +534,13 @@ def main(argv=None) -> int:
         i += 1
     batch_dir.mkdir(parents=True)
     write_json(batch_dir / "batch.json", batch)
+    snapshot_configs([j for j in jobs if j.phase == "pending"], batch_dir)
 
     caf, power = keep_awake()
     meta = {"name": batch["name"], "batch_file": str(args.batch), "started_at": now_iso(), "parallel": parallel,
             "timeout_hours": args.timeout_hours if args.timeout_hours is not None else batch.get("timeout_hours", 2.0),
-            "power": power, "launcher_pid": os.getpid(), "complete": False}
+            "power": power, "power_changes": [], "launcher_pid": os.getpid(), "complete": False}
+    last_power_check = time.monotonic()
     _log(f"summary: {batch_dir / 'summary.md'}")
 
     old_handlers = {s: signal.signal(s, _raise_stop) for s in (signal.SIGTERM, signal.SIGHUP)}
@@ -503,6 +561,16 @@ def main(argv=None) -> int:
                     changed = True
                     if job.phase == "finished":
                         active.remove(job)
+            if time.monotonic() - last_power_check >= 60:
+                last_power_check = time.monotonic()
+                now_power = power_source()
+                if now_power and now_power != meta["power"]:
+                    _log(f"power changed: {meta['power']} -> {now_power}")
+                    if now_power == "BATTERY":
+                        print(f"\n{BATTERY_BANNER}\n", flush=True)
+                    meta["power_changes"].append({"at": now_iso(), "power": now_power})
+                    meta["power"] = now_power
+                    changed = True
             if changed:
                 write_summary(batch_dir, meta, jobs)
             if pending or active:

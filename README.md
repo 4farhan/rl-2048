@@ -101,6 +101,16 @@ Two choices in this repo are specific to 2048:
    as different symbols rather than as numbers 3 and 4. Huber loss [6] is quadratic for small errors and linear for
    large ones, so a rare big merge nudges the network instead of jolting it.
 
+**The network, with a real decision going through it.** The board is a real position from a validation game, and
+every lit square is a real activation of the trained N2 network: 16 inputs switched on, a quarter of the first
+hidden layer firing, and only a handful of units in the second. "Up" and "down" score the same 20 points right now,
+but the network values "down" about 100 points lower, because it drags the big tiles off the top edge.
+
+<p align="center"><img src="docs/media/dqn_network.svg" width="100%" alt="The DQN network: a 2048 board one-hot encoded into 256 inputs, two hidden layers of 256 ReLU units with their real activations, and four Q-values; below it, the training loop of game, replay buffer, online and target networks, TD target, Huber loss and Adam"></p>
+
+The second hidden layer is mostly unused: over 4,622 positions, only 28 of its 256 units ever switch on in this
+network ("dead" ReLUs). That happens in most of these runs, and more units die as the learning rate rises ([Entry 4 §3.6](research_log.md)).
+
 ### Policy-based: PPO
 
 Instead of learning values and acting greedily on them, a **policy-gradient** method learns the probabilities
